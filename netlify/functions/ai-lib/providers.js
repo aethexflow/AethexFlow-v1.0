@@ -15,10 +15,10 @@ Core behavior:
 - Never claim that a tool ran unless actual tool data or retrieved evidence is present in the request.`;
 
 const DEFAULT_MODELS = Object.freeze({
-  openrouter: 'openrouter/free',
+  openrouter: 'google/gemini-2.5-flash',
   openai: 'gpt-5.6-sol',
-  gemini: 'gemini-3.8-flash',
-  anthropic: 'claude-sonnet-5',
+  gemini: 'gemini-2.5-flash',
+  anthropic: 'claude-sonnet-5-5',
   huggingface: 'Qwen/Qwen2.5-7B-Instruct',
 });
 
@@ -26,7 +26,8 @@ function runtimeSecret(runtimeSecrets = {}, name) {
   return runtimeSecrets?.[name] || process.env[name] || '';
 }
 function runtimeModel(args, provider) {
-  return args?.modelOverrides?.[provider] || process.env[`${provider.toUpperCase()}_MODEL`] || DEFAULT_MODELS[provider];
+  const override = args?.modelOverrides?.[provider] || process.env[`${provider.toUpperCase()}_MODEL`] || DEFAULT_MODELS[provider];
+  return String(override || '').trim();
 }
 function availableProviders(runtimeSecrets = {}, runtime = {}) {
   return {
@@ -40,10 +41,10 @@ function availableProviders(runtimeSecrets = {}, runtime = {}) {
 }
 
 // These are implementation backends of AethexFlow AI, not the public model
-// identity. Prefer configured lightweight routes; Owner can explicitly change
-// priority. No automatic cross-vendor resend is permitted by the gateway.
-const AUTO_ORDER = ['custom', 'gemini', 'openrouter', 'huggingface', 'anthropic', 'openai'];
-const PUBLIC_DEFAULT_ORDER = ['gemini', 'openai', 'anthropic'];
+// identity. Put the most reliable server-configured backend first because the
+// public gateway intentionally uses only one provider per request by default.
+const AUTO_ORDER = ['openai', 'gemini', 'anthropic', 'openrouter', 'huggingface', 'custom'];
+const PUBLIC_DEFAULT_ORDER = ['openai', 'gemini', 'anthropic'];
 
 function adaptiveProviderCandidates({requested='aethex-auto', intent=[], effort='low', publicMode=false, runtimeSecrets={}, runtime={}}={}) {
   if (requested && requested !== 'aethex-auto') return providerCandidates(requested,runtimeSecrets,runtime);
