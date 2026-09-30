@@ -1,8 +1,7 @@
 const crypto=require('crypto');
 const STORE='aethexflow-owner-inbox-v1';
-let blobApiPromise=null;
-async function blobApi(){if(!blobApiPromise)blobApiPromise=import('@netlify/blobs');return blobApiPromise}
-async function store(){const {getStore,getDeployStore}=await blobApi();const prod=String(globalThis.Netlify?.context?.deploy?.context||globalThis.Netlify?.env?.get?.('CONTEXT')||process.env.CONTEXT||process.env.NETLIFY_CONTEXT||'').toLowerCase()==='production';return prod?getStore(STORE,{consistency:'strong'}):getDeployStore(STORE)}
+let blobStorePromise=null;
+async function store(){if(!blobStorePromise)blobStorePromise=import('./shared/blob-store.mjs');const {openSiteStore}=await blobStorePromise;return openSiteStore(STORE,{consistency:'strong'})}
 const clean=(v,n=2000)=>String(v||'').replace(/\u0000/g,'').replace(/\s+/g,' ').trim().slice(0,n);
 const fingerprint=s=>crypto.createHash('sha256').update(clean(s,1800).toLowerCase()).digest('hex').slice(0,28);
 async function queueOwnerQuestion({prompt='',reason='low-confidence',answerExcerpt='',intent=[]}={}){

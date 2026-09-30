@@ -55,9 +55,8 @@ async function connectorStore(){
   if(process.env.QA_ACCOUNT_STORE==='memory' && process.env.NODE_ENV==='test')return {
     get:async k=>QA_CONNECTORS.get(k)||null,set:async(k,v)=>QA_CONNECTORS.set(k,v),delete:async k=>QA_CONNECTORS.delete(k)
   };
-  const {getStore,getDeployStore}=await import('@netlify/blobs');
-  const production=(process.env.CONTEXT||globalThis.Netlify?.env?.get?.('CONTEXT'))==='production';
-  const store=production?getStore({name:'aethex-connectors-v2',consistency:'strong'}):getDeployStore('aethex-connectors-v2');
+  const {openSiteStore}=await import('./shared/blob-store.mjs');
+  const store=await openSiteStore('aethex-connectors-v2',{consistency:'strong'});
   return {get:async k=>store.get(k,{type:'text',consistency:'strong'}),set:async(k,v)=>store.set(k,v),delete:async k=>store.delete(k)};
 }
 function accountProviderKey(accountId,provider){return `account/${crypto.createHash('sha256').update(accountId).digest('hex')}/${provider}`}

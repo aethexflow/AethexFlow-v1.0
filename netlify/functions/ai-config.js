@@ -6,6 +6,19 @@ const Connector = require('./connector-lib');
 const { PHASE2_VERSION } = require('./ai-lib/orchestrator');
 const { ownerAuthorized } = require('./_owner-auth-esm.mjs');
 const {secret:runtimeSecret}=require('./shared/runtime-secrets.cjs');
+
+function ownerRequestFromEvent(event) {
+  const source = event?.headers || {};
+  return { headers: { get(name) {
+    if (source && typeof source.get === 'function') return source.get(name) || '';
+    const lower = String(name || '').toLowerCase();
+    const upper = String(name || '').toUpperCase();
+    return source[name] || source[lower] || source[upper] || event?.multiValueHeaders?.[lower]?.join('; ') || '';
+  } } };
+}
+function safeOwnerAuthorized(event) {
+  try { return Boolean(ownerAuthorized(ownerRequestFromEvent(event))); } catch { return false; }
+}
 function imageConfig(secrets={},media={},hasSavedOwnerConfig=false){
   const valid=p=>['aethex','custom','openai'].includes(String(p||'').trim().toLowerCase())?String(p).trim().toLowerCase():null;
   const providers={
@@ -33,7 +46,7 @@ exports.handler = async (event) => {
   const runtimeProvider={customBaseUrl:runtimeAI.customBaseUrl||'',modelOverrides:runtimeAI.models||{}};
   const available=availableProviders(ownerSecrets,runtimeProvider);
   const configuredOrder=(Array.isArray(runtimeAI.providerOrder)?runtimeAI.providerOrder:publicProviderCandidates(ownerSecrets,runtimeProvider)).filter(p=>available[p]&&!runtimeAI.disabledProviders?.includes(p));
-  const ownerView = ownerAuthorized(event);
+  const ownerView = safeOwnerAuthorized(event);
   if (!ownerView) return json(200, {
     ok: true,
     publicMode: true,
@@ -52,8 +65,8 @@ exports.handler = async (event) => {
     providers: available,
     payments: { aiLicenseConfigured: Boolean(runtimeSecret('AETHEX_ENTITLEMENT_SECRET','entitlement-signing')), licenseFlow: true, licensed: entitlement.ok && ['ai','pro','tools_creator','single_tool'].includes(String(entitlement.payload?.product||'')), product: entitlement.ok ? String(entitlement.payload?.product||'') : '', toolsCreatorLicensed: entitlement.ok && ['tools_creator','single_tool','pro'].includes(String(entitlement.payload?.product||'')), toolsCreatorProductId: process.env.AETHEX_SINGLE_TOOL_PRODUCT_ID || process.env.AETHEX_TOOLS_CREATOR_PRODUCT_ID || '1380904', toolsCreatorVariantId: process.env.AETHEX_SINGLE_TOOL_VARIANT_ID || process.env.AETHEX_TOOLS_CREATOR_VARIANT_ID || '2157049' },
     aiEngine: { name:'AethexFlow AI', version: PHASE2_VERSION, orchestration: true, intentRouting: true, contextPacking: true, outputVerification: runtimeAI.verifyAnswers!==false, fallbackRouting: false, crossVendorFallbackRequiresServerBoundApproval:true },
-    defaultRouting: 'aethexflow-first',
-    publicRouting: { identity: 'aethex-auto', backendPoolReady: configuredOrder.length > 0, backendOrder:configuredOrder, disabledProviders:runtimeAI.disabledProviders||[] },
+    defaultRouting: 'AethexFlow AI',
+    publicRouting: { identity: 'AethexFlow AI', backendPoolReady: configuredOrder.length > 0, backendOrder:configuredOrder, disabledProviders:runtimeAI.disabledProviders||[] },
     openRouterDefaultModel: runtimeAI.models?.openrouter || process.env.OPENROUTER_MODEL || DEFAULT_MODELS.openrouter,
     modelMap: {
       aethex: 'AethexFlow AI (orchestrator/router; not a single base model)',

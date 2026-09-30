@@ -1,7 +1,8 @@
 {
   "product": "AethexFlow AI",
   "formatVersion": 1,
-  "version": "2026.09.30-R8.6-recovery-baseline",
+  "version": "2026.09.30-R8.9-merged-blobs-knowledge-fix",
   "releaseType": "complete-source-snapshot",
-  "notes": "Recovery baseline: R8.5 Tools/Owner foundation plus restored in-app paired Chromium; owner source updater explicit opt-in; recovered Player preserved separately."
+  "notes": "Merged R8.8 AI/panel/studio verified patch with R8.9 Netlify Blobs and Durable Knowledge fixes.",
+  "name": "AethexFlow R8.9 Merged Blobs Knowledge Fix"
 }

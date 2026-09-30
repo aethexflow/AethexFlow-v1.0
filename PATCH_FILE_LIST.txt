@@ -1,0 +1,33 @@
+AethexFlow R8.9 merged changed-files patch
+
+Files included:
+
+- VERSION.txt
+- aethex-update.json
+- dist/downloads/Aethex_Flow_Studio_v0.2.zip
+- dist/modern/tools.js
+- dist/release.json
+- docs/LIVE-CHECK-AND-R8-8-FIX-REPORT.md
+- docs/QA-REPORT.md
+- docs/R8_8_UPDATE_MANIFEST.md
+- docs/R8_9_BLOBS_KNOWLEDGE_FIX.md
+- docs/R8_9_MERGED_PATCH_MANIFEST.md
+- docs/R8_9_PATCH_MANIFEST.md
+- docs/examples/memory-engine/lambda_memory_ingest.py
+- docs/examples/memory-engine/memory-engine.ts
+- modern/src/tools.ts
+- netlify/functions/_knowledge-core.mjs
+- netlify/functions/_owner-runtime-config.mjs
+- netlify/functions/_owner-secret-vault.mjs
+- netlify/functions/_owner-update-core.mjs
+- netlify/functions/ai-config.js
+- netlify/functions/ai-health.js
+- netlify/functions/ai-lib/providers.js
+- netlify/functions/connector-lib.js
+- netlify/functions/knowledge-lib.js
+- netlify/functions/owner-question-lib.js
+- netlify/functions/owner-training.js
+- netlify/functions/shared/blob-store.mjs
+- netlify/functions/shared/probe-registry.mjs
+- package.json
+- site/downloads/Aethex_Flow_Studio_v0.2.zip

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { env as runtimeEnv } from './_runtime-secrets.mjs';
+import { openSiteStore } from './shared/blob-store.mjs';
 
 export const UPDATE_STORE='aethex-owner-updates-v1';
 export const MAX_ZIP_BYTES=160*1024*1024;
@@ -20,25 +21,16 @@ export function randomId(prefix='upd'){return `${prefix}_${Date.now().toString(3
 export const sha256=(data)=>crypto.createHash('sha256').update(data).digest('hex');
 export function gitBlobSha(data){const body=Buffer.isBuffer(data)?data:Buffer.from(data);return crypto.createHash('sha1').update(Buffer.from(`blob ${body.length}\0`)).update(body).digest('hex')}
 
-const cleanBranch=(v)=>String(v||'').trim().replace(/^refs\/heads\//,'');
 export function updaterConfig(){
   const repo=env('AETHEX_UPDATE_GITHUB_REPO').trim();
   const token=env('AETHEX_UPDATE_GITHUB_TOKEN').trim();
-  // productionBranch is the branch Netlify publishes. Installs go to stagingBranch, which never becomes
-  // a production deploy (Netlify: branch deploys are 0 credits, each production deploy is 15 credits).
-  const productionBranch=cleanBranch(env('AETHEX_UPDATE_GITHUB_BRANCH'))||'main';
-  const stagingBranch=cleanBranch(env('AETHEX_UPDATE_STAGING_BRANCH'))||'aethex-staging';
-  const directToProduction=stagingBranch===productionBranch;
-  const skipStagingBuild=/^(1|true|yes|on)$/i.test(env('AETHEX_UPDATE_SKIP_STAGING_BUILD').trim());
+  const branch=(env('AETHEX_UPDATE_GITHUB_BRANCH').trim()||'main').replace(/^refs\/heads\//,'');
   const publishingEnabled=/^(1|true|yes|on)$/i.test(env('AETHEX_SOURCE_PUBLISHING_ENABLED').trim());
-  const apiBase=(env('AETHEX_UPDATE_GITHUB_API_BASE').trim()||'https://api.github.com').replace(/\/$/,'');
-  return {repo,token,branch:stagingBranch,stagingBranch,productionBranch,directToProduction,skipStagingBuild,apiBase,configured:Boolean(repo&&token),publishingEnabled,maxZipBytes:MAX_ZIP_BYTES,chunkBytes:CHUNK_BYTES};
+  return {repo,token,branch,configured:Boolean(repo&&token),publishingEnabled,maxZipBytes:MAX_ZIP_BYTES,chunkBytes:CHUNK_BYTES};
 }
 
 export async function updateStore(){
-  const {getStore,getDeployStore}=await import('@netlify/blobs');
-  const context=String(globalThis.Netlify?.context?.deploy?.context||globalThis.Netlify?.env?.get?.('CONTEXT')||process.env.CONTEXT||process.env.NETLIFY_CONTEXT||'').toLowerCase();
-  return context==='production'?getStore(UPDATE_STORE,{consistency:'strong'}):getDeployStore(UPDATE_STORE);
+  return openSiteStore(UPDATE_STORE,{consistency:'strong'});
 }
 
 function findEocd(buf){
@@ -112,49 +104,22 @@ export function validateSnapshot(files){
 }
 function parseJson(data,name){try{return JSON.parse(Buffer.from(data).toString('utf8'))}catch{throw Object.assign(new Error(`Invalid JSON in ${name}.`),{statusCode:400})}}
 
-function apiPath(config,path){return `${config.apiBase||'https://api.github.com'}/repos/${config.repo}${path}`}
+function apiPath(repo,path){return `https://api.github.com/repos/${repo}${path}`}
 export async function githubRequest(config,path,{method='GET',body}={}){
-  const response=await fetch(apiPath(config,path),{method,headers:{accept:'application/vnd.github+json',authorization:`Bearer ${config.token}`,'x-github-api-version':API_VERSION,'user-agent':'AethexFlow-Updater',...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  const response=await fetch(apiPath(config.repo,path),{method,headers:{accept:'application/vnd.github+json',authorization:`Bearer ${config.token}`,'x-github-api-version':API_VERSION,'user-agent':'AethexFlow-Updater',...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
   const text=await response.text();let data={};try{data=text?JSON.parse(text):{}}catch{data={message:text}}
-  if(!response.ok)throw Object.assign(new Error(`GitHub ${method} ${path} failed (${response.status}): ${data.message||'request failed'}`),{statusCode:response.status===401||response.status===403?503:502,upstreamStatus:response.status});
+  if(!response.ok)throw Object.assign(new Error(`GitHub ${method} ${path} failed (${response.status}): ${data.message||'request failed'}`),{statusCode:response.status===401||response.status===403?503:502});
   return data;
 }
-export async function currentGitState(config,branchName=config.branch){
-  const branchPath=String(branchName).split('/').map(encodeURIComponent).join('/');
+export async function currentGitState(config){
+  const branchPath=config.branch.split('/').map(encodeURIComponent).join('/');
   const ref=await githubRequest(config,`/git/ref/heads/${branchPath}`);const head=ref.object?.sha;if(!head)throw new Error('GitHub branch head was not returned.');
   const commit=await githubRequest(config,`/git/commits/${head}`);const treeSha=commit.tree?.sha;if(!treeSha)throw new Error('GitHub commit tree was not returned.');
   const tree=await githubRequest(config,`/git/trees/${treeSha}?recursive=1`);if(tree.truncated)throw new Error('Repository tree is too large for safe updater operation.');
   const files=new Map((tree.tree||[]).filter(x=>x.type==='blob').map(x=>[x.path,{sha:x.sha,mode:x.mode||'100644'}]));
   return {head,treeSha,files};
 }
-export async function ensureStagingBranch(config){
-  if(config.directToProduction)return {created:false,direct:true};
-  const enc=(b)=>String(b).split('/').map(encodeURIComponent).join('/');
-  try{await githubRequest(config,`/git/ref/heads/${enc(config.stagingBranch)}`);return {created:false}}
-  catch(e){if(e?.upstreamStatus!==404)throw e}
-  const prod=await githubRequest(config,`/git/ref/heads/${enc(config.productionBranch)}`);const sha=prod.object?.sha;
-  if(!sha)throw new Error('Production branch head was not returned; cannot create the staging branch.');
-  await githubRequest(config,'/git/refs',{method:'POST',body:{ref:`refs/heads/${config.stagingBranch}`,sha}});
-  return {created:true,from:sha};
-}
-export async function branchSummary(config){
-  const prod=await currentGitState(config,config.productionBranch);
-  if(config.directToProduction)return {productionCommit:prod.head,stagingCommit:prod.head,pending:false};
-  let stage;try{stage=await currentGitState(config,config.stagingBranch)}catch(e){if(e?.upstreamStatus===404)return {productionCommit:prod.head,stagingCommit:null,pending:false};throw e}
-  return {productionCommit:prod.head,stagingCommit:stage.head,pending:stage.treeSha!==prod.treeSha};
-}
-export async function promoteToProduction(config){
-  if(config.directToProduction)throw Object.assign(new Error('Staging and production branches are the same; there is nothing to promote.'),{statusCode:409});
-  const enc=(b)=>String(b).split('/').map(encodeURIComponent).join('/');
-  const prod=await currentGitState(config,config.productionBranch);const stage=await currentGitState(config,config.stagingBranch);
-  if(stage.treeSha===prod.treeSha)throw Object.assign(new Error('Staging has no changes compared with production.'),{statusCode:409});
-  // Commit message deliberately has NO skip marker so Netlify builds exactly one production deploy.
-  const commit=await githubRequest(config,'/git/commits',{method:'POST',body:{message:`AethexFlow release promoted from ${config.stagingBranch} (${stage.head.slice(0,12)})`,tree:stage.treeSha,parents:[prod.head]}});
-  await githubRequest(config,`/git/refs/heads/${enc(config.productionBranch)}`,{method:'PATCH',body:{sha:commit.sha,force:false}});
-  return {previousCommit:prod.head,newCommit:commit.sha,tree:stage.treeSha,stagingCommit:stage.head};
-}
 export async function commitSnapshot(config,files,version,onProgress=async()=>{}){
-  await ensureStagingBranch(config);
   const current=await currentGitState(config);let changed=0,uploaded=0;const entries=[];
   for(let i=0;i<files.length;i++){
     const file=files[i],existing=current.files.get(file.path);let sha=file.sha;
@@ -163,7 +128,7 @@ export async function commitSnapshot(config,files,version,onProgress=async()=>{}
     if(i%20===0||i===files.length-1)await onProgress({phase:'uploading-git-objects',processed:i+1,total:files.length,changed,uploaded});
   }
   const tree=await githubRequest(config,'/git/trees',{method:'POST',body:{tree:entries}});
-  const commit=await githubRequest(config,'/git/commits',{method:'POST',body:{message:`AethexFlow update ${version}${config.skipStagingBuild&&!config.directToProduction?' [skip netlify]':''}`,tree:tree.sha,parents:[current.head]}});
+  const commit=await githubRequest(config,'/git/commits',{method:'POST',body:{message:`AethexFlow update ${version}`,tree:tree.sha,parents:[current.head]}});
   const branchPath=config.branch.split('/').map(encodeURIComponent).join('/');
   await githubRequest(config,`/git/refs/heads/${branchPath}`,{method:'PATCH',body:{sha:commit.sha,force:false}});
   return {previousCommit:current.head,newCommit:commit.sha,tree:tree.sha,changedFiles:changed,uploadedBlobs:uploaded,totalFiles:files.length};
@@ -171,7 +136,7 @@ export async function commitSnapshot(config,files,version,onProgress=async()=>{}
 export async function rollbackCommit(config,targetCommit,onProgress=async()=>{}){
   const current=await currentGitState(config);if(current.head===targetCommit)throw Object.assign(new Error('That release is already at the branch head.'),{statusCode:409});
   await onProgress({phase:'reading-backup'});const target=await githubRequest(config,`/git/commits/${encodeURIComponent(targetCommit)}`);if(!target.tree?.sha)throw new Error('Rollback target tree was not returned.');
-  const commit=await githubRequest(config,'/git/commits',{method:'POST',body:{message:`AethexFlow rollback to ${targetCommit.slice(0,12)}${config.skipStagingBuild&&!config.directToProduction?' [skip netlify]':''}`,tree:target.tree.sha,parents:[current.head]}});
+  const commit=await githubRequest(config,'/git/commits',{method:'POST',body:{message:`AethexFlow rollback to ${targetCommit.slice(0,12)}`,tree:target.tree.sha,parents:[current.head]}});
   const branchPath=config.branch.split('/').map(encodeURIComponent).join('/');await githubRequest(config,`/git/refs/heads/${branchPath}`,{method:'PATCH',body:{sha:commit.sha,force:false}});
   return {previousCommit:current.head,newCommit:commit.sha,targetCommit,tree:target.tree.sha};
 }

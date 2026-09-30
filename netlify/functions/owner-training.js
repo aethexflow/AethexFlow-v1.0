@@ -3,8 +3,8 @@ const {STORE}=require('./knowledge-lib');
 const {listOwnerQuestions,answerOwnerQuestion}=require('./owner-question-lib');
 const crypto=require('crypto');
 const json=(s,b)=>({statusCode:s,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'},body:JSON.stringify(b)});
-let blobApiPromise=null;async function blobApi(){if(!blobApiPromise)blobApiPromise=import('@netlify/blobs');return blobApiPromise}
-async function store(){const {getStore,getDeployStore}=await blobApi();const prod=String(process.env.CONTEXT||process.env.NETLIFY_CONTEXT||'').toLowerCase()==='production';return prod?getStore(STORE,{consistency:'strong'}):getDeployStore(STORE)}
+let blobStorePromise=null;
+async function store(){if(!blobStorePromise)blobStorePromise=import('./shared/blob-store.mjs');const {openSiteStore}=await blobStorePromise;return openSiteStore(STORE,{consistency:'strong'})}
 const clean=(v,n=120000)=>String(v||'').replace(/\u0000/g,'').slice(0,n);
 const id=()=>crypto.randomUUID();
 function normalize(x={}){return {id:clean(x.id,80)||id(),type:['text','book','instruction','example','image','audio','source-map'].includes(x.type)?x.type:'text',title:clean(x.title,180)||'Untitled knowledge',category:clean(x.category,80)||'General',tags:Array.isArray(x.tags)?x.tags.map(t=>clean(t,40)).filter(Boolean).slice(0,30):clean(x.tags,600).split(',').map(s=>s.trim()).filter(Boolean).slice(0,30),source:clean(x.source,500)||'Owner-supplied',visibility:['public-ai','owner-only','both'].includes(x.visibility)?x.visibility:'public-ai',enabled:x.enabled!==false,priority:Math.max(0,Math.min(100,Number(x.priority)||50)),summary:clean(x.summary,5000),content:clean(x.content,180000),media:x.media&&typeof x.media==='object'?{name:clean(x.media.name,180),mime:clean(x.media.mime,100),data:clean(x.media.data,2800000),caption:clean(x.media.caption,3000)}:null,createdAt:x.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()}}

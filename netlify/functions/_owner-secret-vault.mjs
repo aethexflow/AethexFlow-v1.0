@@ -1,5 +1,5 @@
 import {createHash,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
-import {getStore,getDeployStore} from '@netlify/blobs';
+import { openSiteStore } from './shared/blob-store.mjs';
 
 const STORE='aethexflow-owner-secrets';
 export const ALLOWED_OWNER_SECRETS=Object.freeze([
@@ -11,7 +11,7 @@ export const ALLOWED_OWNER_SECRETS=Object.freeze([
   'NOTION_CLIENT_ID','NOTION_CLIENT_SECRET','SLACK_CLIENT_ID','SLACK_CLIENT_SECRET','DISCORD_CLIENT_ID','DISCORD_CLIENT_SECRET'
 ]);
 function env(name){try{return globalThis.Netlify?.env?.get?.(name)||process.env[name]||''}catch{return process.env[name]||''}}
-async function vaultStore(){const prod=String(env('CONTEXT')).toLowerCase()==='production';return prod?getStore(STORE,{consistency:'strong'}):getDeployStore(STORE)}
+async function vaultStore(){return openSiteStore(STORE,{consistency:'strong'})}
 function masterKey(){const raw=env('AETHEX_MASTER_KEY');if(!raw)return null;return createHash('sha256').update(String(raw)).digest()}
 function assertName(name){if(!ALLOWED_OWNER_SECRETS.includes(name))throw Object.assign(new Error('Unsupported owner secret.'),{statusCode:400})}
 function encrypt(value){const key=masterKey();if(!key)throw Object.assign(new Error('AETHEX_MASTER_KEY is required once to use the Owner API vault.'),{statusCode:503});const iv=randomBytes(12);const cipher=createCipheriv('aes-256-gcm',key,iv);const data=Buffer.concat([cipher.update(String(value),'utf8'),cipher.final()]);const tag=cipher.getAuthTag();return {v:1,iv:iv.toString('base64'),tag:tag.toString('base64'),data:data.toString('base64'),updatedAt:new Date().toISOString()}}

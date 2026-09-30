@@ -19,7 +19,7 @@ async function db(table,params={},method='GET',body=null){
  try{r=await fetch(u,{method,headers,body:body===null?undefined:JSON.stringify(body),signal:AbortSignal.timeout(9000)})}
  catch{throw fail('Private knowledge database is unreachable.',503)}
  const data=await r.json().catch(()=>null);
- if(!r.ok){if(r.status===409||data?.code==='23505')throw fail('Duplicate knowledge source or concurrent update.',409);throw fail(`Private knowledge database error (${r.status}).`,503)}
+ if(!r.ok){if(r.status===409||data?.code==='23505')throw fail('Duplicate knowledge source or concurrent update.',409);if(r.status===404)throw fail('Durable knowledge tables are missing in Supabase. Run supabase/migrations/20260917_durable_knowledge.sql, then retry.',503);throw fail(`Private knowledge database error (${r.status}).`,503)}
  return Array.isArray(data)?data:data||[]
 }
 const scopeFilter=a=>a.role==='owner'?{scope:'eq.core'}:{scope:'eq.user',owner_id:`eq.${a.id}`};

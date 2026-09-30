@@ -1,7 +1,7 @@
 {
   "name": "aethexflow-unified-web",
   "private": true,
-  "version": "2026.09.30-capability-expansion",
+  "version": "2026.09.30-R8.9-merged-blobs-knowledge-fix",
   "scripts": {
     "dev": "netlify dev",
     "build:deploy": "npm run build",
@@ -12,7 +12,8 @@
     "local:companion:test": "cd local-companion && npm test",
     "build:cloudflare": "npm run build && node scripts/build-cloudflare.mjs",
     "verify:production": "node scripts/verify-production.mjs",
-    "test": "npm run check && npm run build && npm run verify:production",
+    "test": "npm run check && npm run build && npm run verify:production && npm run qa:functions",
+    "qa:functions": "node scripts/qa-functions.mjs",
     "qa:netlify-clean": "node scripts/qa-netlify-clean.mjs"
   },
   "dependencies": {

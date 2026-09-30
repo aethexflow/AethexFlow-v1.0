@@ -40,9 +40,10 @@ function availableProviders(runtimeSecrets = {}, runtime = {}) {
   };
 }
 
-// These are implementation backends of AethexFlow AI, not the public model
-// identity. Put the most reliable server-configured backend first because the
-// public gateway intentionally uses only one provider per request by default.
+// These are hidden implementation backends of AethexFlow AI, not the public
+// model identity. Public/default UI must say AethexFlow AI only. The first
+// backend is chosen for reliability because the public gateway intentionally
+// uses one provider per request unless owner policy changes it.
 const AUTO_ORDER = ['openai', 'gemini', 'anthropic', 'openrouter', 'huggingface', 'custom'];
 const PUBLIC_DEFAULT_ORDER = ['openai', 'gemini', 'anthropic'];
 
