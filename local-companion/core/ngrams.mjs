@@ -1,0 +1,1 @@
+export function ngrams(raw){const s=String(raw||'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f]/g,'').replace(/[^\p{L}\p{N}.]+/gu,' ').trim();let out=[];const text=` ${s} `;for(let n=2;n<=4;n++)for(let i=0;i<=text.length-n;i++)out.push(text.slice(i,i+n));return out;}

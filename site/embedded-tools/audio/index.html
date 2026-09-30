@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AethexFlow Rights-Safe Audio Studio</title>
+  <style>
+    :root{
+      --bg:#07070a;--panel:#101015;--panel2:#16161f;--text:#f7f7fb;--muted:#a7a7b3;
+      --red:#e50914;--red2:#ff3340;--line:rgba(255,255,255,.10);--good:#22c55e;--warn:#f59e0b;
+      --shadow:0 24px 80px rgba(0,0,0,.42);--radius:24px;
+    }
+    *{box-sizing:border-box} body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(circle at 20% 0%,rgba(229,9,20,.22),transparent 34%),linear-gradient(135deg,#050507,#111119 52%,#07070a);color:var(--text);min-height:100vh}
+    .wrap{width:min(1180px,92vw);margin:auto;padding:30px 0 56px}.top{display:flex;gap:18px;align-items:center;justify-content:space-between;margin-bottom:22px}.brand{display:flex;gap:14px;align-items:center}.logo{width:56px;height:56px;border-radius:18px;background:linear-gradient(135deg,var(--red),#470006);box-shadow:0 0 38px rgba(229,9,20,.35);display:grid;place-items:center;font-weight:900;font-size:26px;letter-spacing:-2px}.brand h1{font-size:clamp(24px,3.4vw,44px);margin:0;line-height:1;letter-spacing:-.04em}.brand p{margin:6px 0 0;color:var(--muted);font-size:14px}.pill{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);padding:10px 14px;border-radius:999px;color:#fff;font-weight:700;font-size:13px}.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:18px}@media(max-width:900px){.grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035));border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(18px);overflow:hidden}.card .head{padding:20px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center}.card h2{font-size:18px;margin:0}.card .body{padding:22px}.notice{border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.10);border-radius:18px;padding:14px 16px;color:#ffe9bd;font-size:14px;line-height:1.55;margin-bottom:16px}.good{border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.10);color:#c9f7d8}.field{margin:16px 0}.field label{display:flex;justify-content:space-between;gap:12px;color:#f0f0f7;font-weight:750;font-size:14px;margin-bottom:8px}.hint{color:var(--muted);font-weight:500}.input,select,textarea{width:100%;border:1px solid rgba(255,255,255,.13);background:rgba(0,0,0,.24);color:#fff;border-radius:16px;padding:13px 14px;outline:none;font:inherit}textarea{min-height:96px;resize:vertical}.file{border:1.5px dashed rgba(255,255,255,.20);border-radius:20px;padding:22px;background:rgba(0,0,0,.20);text-align:center}.file input{display:none}.file strong{display:block;font-size:16px}.file span{display:block;color:var(--muted);margin-top:6px;font-size:13px}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:620px){.row{grid-template-columns:1fr}}
+    input[type="range"]{width:100%;accent-color:var(--red)}.check{display:flex;gap:10px;align-items:flex-start;color:#e8e8ef;line-height:1.45;font-size:14px}.check input{margin-top:3px;accent-color:var(--red)}button{border:0;border-radius:16px;padding:14px 16px;font-weight:850;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--red),#96000a);box-shadow:0 12px 30px rgba(229,9,20,.27);transition:.18s transform,.18s opacity}button:hover{transform:translateY(-1px)}button.secondary{background:rgba(255,255,255,.08);box-shadow:none;border:1px solid rgba(255,255,255,.12)}button:disabled{opacity:.45;cursor:not-allowed;transform:none}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.meter{height:12px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,.09)}.bar{height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--red2));transition:width .25s}.status{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.5}.audioBox{margin-top:14px}.audioBox audio{width:100%}.steps{display:grid;gap:12px}.step{padding:14px;border:1px solid rgba(255,255,255,.10);background:rgba(0,0,0,.16);border-radius:18px}.step b{display:block;margin-bottom:5px}.step p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}.badge{font-size:12px;padding:6px 9px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.10);color:#fff;white-space:nowrap}.report{white-space:pre-wrap;background:#08080c;border:1px solid rgba(255,255,255,.10);border-radius:18px;padding:14px;color:#d6d6de;font-size:13px;line-height:1.55;min-height:160px}.light{--bg:#fafafa;--panel:#fff;--panel2:#f5f5f7;--text:#101014;--muted:#575761;--line:rgba(0,0,0,.10);background:linear-gradient(135deg,#fff,#f4f4f7 55%,#fff);color:var(--text)}.light .card{background:rgba(255,255,255,.80)}.light .input,.light select,.light textarea{background:#fff;color:#111;border-color:rgba(0,0,0,.13)}.light .report{background:#fff;color:#222}.light .step{background:#fff}.light .pill,.light .badge{color:#111;background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.10)}.light .file{background:#fff}.switch{display:flex;gap:8px;align-items:center}.switch input{accent-color:var(--red)}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="top">
+      <div class="brand">
+        <div class="logo">A</div>
+        <div>
+          <h1>AethexFlow Rights-Safe Audio Studio</h1>
+          <p>Creative audio cleanup, replacement, and export notes for owned or properly licensed media.</p>
+        </div>
+      </div>
+      <div class="switch"><input id="theme" type="checkbox"><span class="pill">Light mode</span></div>
+    </div>
+
+    <section class="grid">
+      <div class="card">
+        <div class="head"><h2>Audio Workspace</h2><span class="badge" id="fileBadge">No file loaded</span></div>
+        <div class="body">
+          <div class="notice">
+            This tool is for <b>original, licensed, public-domain, or properly permitted audio</b>. It is not a copyright-claim bypass tool. If a track is not cleared, use replacement audio or remove it.
+          </div>
+
+          <label class="file" for="audioFile">
+            <input id="audioFile" type="file" accept="audio/*" />
+            <strong>Drop/select audio file</strong>
+            <span>WAV/MP3/M4A/OGG supported by your browser</span>
+          </label>
+
+          <div class="field">
+            <label>Rights status <span class="hint">required before export</span></label>
+            <select id="rights">
+              <option value="">Select rights status…</option>
+              <option>Original audio created by me/client</option>
+              <option>Licensed stock/music library audio</option>
+              <option>Public domain / CC0 verified</option>
+              <option>Permission from rights holder</option>
+              <option value="not-cleared">Not cleared / unknown rights</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label>Creative speed <span id="speedVal" class="hint">100%</span></label>
+              <input id="speed" type="range" min="90" max="110" value="100" />
+            </div>
+            <div class="field">
+              <label>Creative pitch <span id="pitchVal" class="hint">0 semitones</span></label>
+              <input id="pitch" type="range" min="-4" max="4" value="0" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label>Bass EQ <span id="bassVal" class="hint">0 dB</span></label>
+              <input id="bass" type="range" min="-8" max="8" value="0" />
+            </div>
+            <div class="field">
+              <label>Mid EQ <span id="midVal" class="hint">0 dB</span></label>
+              <input id="mid" type="range" min="-8" max="8" value="0" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label>Ambient bed <span class="hint">optional</span></label>
+              <select id="ambience">
+                <option value="none">None</option>
+                <option value="rain">Soft rain texture</option>
+                <option value="vinyl">Subtle vinyl texture</option>
+                <option value="room">Quiet room tone</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Ambient level <span id="ambVal" class="hint">8%</span></label>
+              <input id="ambLevel" type="range" min="0" max="20" value="8" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>License/source notes</label>
+            <textarea id="notes" placeholder="Example: Client-owned voiceover. Music licensed from ___, license ID ___, date ___."></textarea>
+          </div>
+
+          <label class="check"><input id="confirm" type="checkbox" /> <span>I confirm this export uses audio I own, have permission to use, or have replaced with cleared audio. I will not use this tool to evade copyright systems.</span></label>
+
+          <div class="actions">
+            <button id="processBtn" disabled>Process audio</button>
+            <button id="downloadBtn" class="secondary" disabled>Download WAV</button>
+            <button id="reportBtn" class="secondary">Generate rights report</button>
+          </div>
+          <div class="meter"><div id="bar" class="bar"></div></div>
+          <div id="status" class="status">Load a file and confirm rights to begin.</div>
+          <div class="audioBox"><audio id="player" controls></audio></div>
+        </div>
+      </div>
+
+      <aside class="card">
+        <div class="head"><h2>Safe Workflow</h2><span class="badge">AethexFlow</span></div>
+        <div class="body">
+          <div class="steps">
+            <div class="step"><b>1. Verify rights</b><p>Use original audio, paid license, public-domain/CC0 material, or written permission. Unknown rights should be replaced, not modified.</p></div>
+            <div class="step"><b>2. Edit for quality</b><p>Use speed, pitch, EQ, and ambience only as creative mastering tools for audio you can legally use.</p></div>
+            <div class="step"><b>3. Replace unsafe music</b><p>If a track is not cleared, remove it and use licensed/royalty-free/YouTube Audio Library alternatives.</p></div>
+            <div class="step"><b>4. Export audit note</b><p>Save license source, creator, date, project, and export settings with the final deliverable.</p></div>
+          </div>
+          <div class="field">
+            <label>Export / compliance report</label>
+            <div id="report" class="report">No report generated yet.</div>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = { file:null, buffer:null, outputBlob:null, outputUrl:null, ctx:null };
+const sliders = ['speed','pitch','bass','mid','ambLevel'];
+function updateLabels(){
+  $('speedVal').textContent = $('speed').value + '%';
+  $('pitchVal').textContent = $('pitch').value + ' semitones';
+  $('bassVal').textContent = $('bass').value + ' dB';
+  $('midVal').textContent = $('mid').value + ' dB';
+  $('ambVal').textContent = $('ambLevel').value + '%';
+}
+sliders.forEach(id => $(id).addEventListener('input', updateLabels)); updateLabels();
+$('theme').addEventListener('change', e=>document.body.classList.toggle('light', e.target.checked));
+function canProcess(){
+  const rights = $('rights').value;
+  const ok = state.file && rights && rights !== 'not-cleared' && $('confirm').checked;
+  $('processBtn').disabled = !ok;
+  if(rights === 'not-cleared') $('status').textContent = 'Rights not cleared: replace or remove the audio instead of transforming it.';
+}
+$('rights').addEventListener('change', canProcess); $('confirm').addEventListener('change', canProcess);
+$('audioFile').addEventListener('change', async e=>{
+  state.file = e.target.files[0]; state.outputBlob=null; $('downloadBtn').disabled=true;
+  if(!state.file) return;
+  $('fileBadge').textContent = state.file.name;
+  $('status').textContent = 'Decoding audio…'; $('bar').style.width = '15%';
+  try{
+    const arr = await state.file.arrayBuffer();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(); state.ctx = ctx;
+    state.buffer = await ctx.decodeAudioData(arr.slice(0));
+    $('player').src = URL.createObjectURL(state.file);
+    $('status').textContent = `Loaded: ${state.file.name} • ${state.buffer.numberOfChannels}ch • ${Math.round(state.buffer.duration)}s`;
+    $('bar').style.width = '35%'; canProcess();
+  }catch(err){$('status').textContent = 'Could not decode this audio in the browser. Try WAV/MP3.'; console.error(err)}
+});
+function makeNoiseBuffer(ctx, duration, type){
+  const sr = ctx.sampleRate, len = Math.floor(duration*sr); const b = ctx.createBuffer(1,len,sr); const d=b.getChannelData(0);
+  let last=0;
+  for(let i=0;i<len;i++){
+    const white = Math.random()*2-1;
+    if(type==='rain') { last = (last*0.96)+(white*0.04); d[i]=last*0.8; }
+    else if(type==='vinyl') { d[i]=(Math.random()<0.002? (Math.random()*2-1)*0.9 : white*0.025); }
+    else { last=(last*0.995)+(white*0.005); d[i]=last*0.5; }
+  }
+  return b;
+}
+async function processAudio(){
+  if(!state.buffer) return;
+  $('processBtn').disabled = true; $('status').textContent = 'Rendering audio locally in your browser…'; $('bar').style.width='50%';
+  const speed = Number($('speed').value)/100;
+  const pitch = Number($('pitch').value);
+  const playbackRate = speed * Math.pow(2, pitch/12);
+  const duration = state.buffer.duration / playbackRate;
+  const sr = state.buffer.sampleRate;
+  const offline = new OfflineAudioContext(state.buffer.numberOfChannels, Math.ceil(duration*sr), sr);
+  const source = offline.createBufferSource(); source.buffer = state.buffer; source.playbackRate.value = playbackRate;
+  const bass = offline.createBiquadFilter(); bass.type='lowshelf'; bass.frequency.value=180; bass.gain.value=Number($('bass').value);
+  const mid = offline.createBiquadFilter(); mid.type='peaking'; mid.frequency.value=1200; mid.Q.value=0.9; mid.gain.value=Number($('mid').value);
+  const master = offline.createGain(); master.gain.value=0.96;
+  source.connect(bass).connect(mid).connect(master).connect(offline.destination);
+  const ambType = $('ambience').value;
+  if(ambType !== 'none' && Number($('ambLevel').value)>0){
+    const amb = offline.createBufferSource(); amb.buffer = makeNoiseBuffer(offline, duration, ambType); amb.loop = true;
+    const ag = offline.createGain(); ag.gain.value = Number($('ambLevel').value)/100;
+    const af = offline.createBiquadFilter(); af.type='lowpass'; af.frequency.value = ambType==='vinyl'? 6000 : 2600;
+    amb.connect(af).connect(ag).connect(offline.destination); amb.start(0);
+  }
+  source.start(0);
+  const rendered = await offline.startRendering(); $('bar').style.width='82%';
+  const wav = audioBufferToWav(rendered); state.outputBlob = new Blob([wav], {type:'audio/wav'});
+  if(state.outputUrl) URL.revokeObjectURL(state.outputUrl); state.outputUrl = URL.createObjectURL(state.outputBlob);
+  $('player').src = state.outputUrl; $('downloadBtn').disabled=false; $('bar').style.width='100%'; $('status').textContent='Rendered locally. Review playback, then download WAV.'; $('processBtn').disabled=false;
+}
+function audioBufferToWav(buffer){
+  const numChannels=buffer.numberOfChannels, sampleRate=buffer.sampleRate, format=1, bitDepth=16;
+  const samples=buffer.length*numChannels, blockAlign=numChannels*bitDepth/8, byteRate=sampleRate*blockAlign, dataSize=samples*bitDepth/8;
+  const ab=new ArrayBuffer(44+dataSize), view=new DataView(ab); let offset=0;
+  function writeStr(s){for(let i=0;i<s.length;i++) view.setUint8(offset++, s.charCodeAt(i));}
+  writeStr('RIFF'); view.setUint32(offset,36+dataSize,true); offset+=4; writeStr('WAVE'); writeStr('fmt '); view.setUint32(offset,16,true); offset+=4; view.setUint16(offset,format,true); offset+=2; view.setUint16(offset,numChannels,true); offset+=2; view.setUint32(offset,sampleRate,true); offset+=4; view.setUint32(offset,byteRate,true); offset+=4; view.setUint16(offset,blockAlign,true); offset+=2; view.setUint16(offset,bitDepth,true); offset+=2; writeStr('data'); view.setUint32(offset,dataSize,true); offset+=4;
+  const channels=[]; for(let c=0;c<numChannels;c++) channels.push(buffer.getChannelData(c));
+  for(let i=0;i<buffer.length;i++) for(let c=0;c<numChannels;c++){ let s=Math.max(-1,Math.min(1,channels[c][i])); view.setInt16(offset, s<0?s*0x8000:s*0x7FFF, true); offset+=2; }
+  return ab;
+}
+$('processBtn').addEventListener('click', processAudio);
+$('downloadBtn').addEventListener('click', ()=>{
+  if(!state.outputBlob) return; const a=document.createElement('a'); a.href=state.outputUrl; a.download='aethexflow-rights-safe-audio-export.wav'; a.click();
+});
+function report(){
+  const date = new Date().toISOString();
+  const file = state.file ? state.file.name : 'No file loaded';
+  const rights = $('rights').value || 'Not selected';
+  const unsafe = rights === 'not-cleared';
+  $('report').textContent = `AethexFlow Rights-Safe Audio Report\nGenerated: ${date}\n\nSource file: ${file}\nRights status: ${rights}\n\nExport settings:\n- Creative speed: ${$('speed').value}%\n- Creative pitch: ${$('pitch').value} semitones\n- Bass EQ: ${$('bass').value} dB\n- Mid EQ: ${$('mid').value} dB\n- Ambient bed: ${$('ambience').value}\n- Ambient level: ${$('ambLevel').value}%\n\nLicense/source notes:\n${$('notes').value || 'No notes added.'}\n\nCompliance result:\n${unsafe ? 'BLOCKED: Rights are not cleared. Replace/remove this audio before publishing.' : 'PASS CHECK: User marked the audio as owned, licensed, public-domain/CC0, or permitted. Keep license proof with the project files.'}\n\nReminder: This report is an internal production note, not legal advice.`;
+}
+$('reportBtn').addEventListener('click', report);
+</script>
+</body>
+</html>

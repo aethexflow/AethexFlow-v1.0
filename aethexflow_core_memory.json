@@ -1,0 +1,120 @@
+{
+  "platform_name": "aethexflow_public_platform_r6",
+  "version": "6.2.0-enterprise-edge",
+  "integration_release": "r6.13-enterprise-edge-core-memory",
+  "claim_policy": {
+    "classification": "product_memory_targets_and_architecture_config",
+    "public_claim_rule": "Do not present pricing, accuracy, uptime, SOC2/GDPR, server cost, GPU fallback, or edge-compute percentages as verified production facts unless live probes, billing data, certifications, and deployment telemetry exist.",
+    "runtime_response_rule": "Every engine or connector must report HEALTHY, DEGRADED, BLOCKED, WAITING, OFF, or BUG from the connector/status layer instead of assuming availability.",
+    "owner_note": "This file stores roadmap, target economics, intended modules, and execution architecture for AethexFlow AI memory; it is not a live certification document."
+  },
+  "build_philosophy": {
+    "server_cost": "$0.00_base",
+    "execution_model": "Client-Side Edge Compute (85%) + Serverless Cloud GPU Fallback (15%)",
+    "gross_margin_target": "90%-95%",
+    "core_engines": [
+      "WebAssembly (WASM)",
+      "WebGPU",
+      "WebCodecs API",
+      "Web Audio API",
+      "WebRTC (P2P Mesh)"
+    ]
+  },
+  "unit_economics_and_pricing": {
+    "disruptive_pricing_model": {
+      "free_tier": {
+        "price": "$0.00 / Forever",
+        "limits": "Unlimited Local Edge Compute",
+        "server_overhead": "$0.00"
+      },
+      "pro_tier": {
+        "price": "$5.00 - $7.00 / Month (or $49/Year)",
+        "features": ["Serverless Cloud Fallback", "FLUX.1/SDXL Cloud AI", "4K Rendering", "Zero Watermark"],
+        "estimated_api_cost": "$0.50 / user / month",
+        "net_profit_margin": "90%+"
+      },
+      "lifetime_pass_ltd": {
+        "price": "$49.00 One-Time",
+        "target": "ProductHunt / AppSumo Early Adopters",
+        "utility": "Immediate Cashflow without Server Debt"
+      },
+      "agency_team_tier": {
+        "price": "$19.00 / Month",
+        "features": ["P2P Real-Time Collaboration", "Shared Brand Kits", "SOC2 Compliance"]
+      }
+    }
+  },
+  "aethex_brain_modules": {
+    "vision_and_graphics_engine": {
+      "face_swap_mechanism_5_step": {
+        "engine": "MediaPipe Face Mesh + OpenCV WASM + InsightFace",
+        "steps": [
+          "Step 1: 3D Facial Landmark Detection (468 Mesh Points)",
+          "Step 2: Least-Squares Affine Transformation Matrix (P_target = M * P_source)",
+          "Step 3: Cosine Similarity 512-d Feature Vector Swap",
+          "Step 4: Reinhard Color Transfer in L*a*b* Space",
+          "Step 5: Seamless Poisson Gradient Blending (div v on Omega)"
+        ],
+        "type": "math_and_onnx_pipeline",
+        "safety_boundary": "Only run with rights-cleared user-supplied media or explicitly authorized assets."
+      },
+      "image_upscaler_enhancer": { "engine": "Real-ESRGAN / CodeFormer", "type": "serverless_hf_fallback" },
+      "image_ocr": { "engine": "Tesseract.js", "type": "wasm_worker" },
+      "background_remover": { "engine": "@imgly/background-removal", "type": "webgpu_onnx" },
+      "svg_vectorizer": { "engine": "Potrace.js / ImageTracer.js", "type": "client_js" },
+      "steganography_watermarker": { "engine": "LSB Pixel Shift Algorithm", "type": "canvas_math" },
+      "forensics_ela_detector": { "engine": "Canvas JPEG Re-compression Difference Matrix", "type": "forensics_math" }
+    },
+    "audio_and_speech_dsp": {
+      "audio_dubbing_pipeline": {
+        "steps": ["Groq Whisper API (STT)", "Gemini 1.5 Flash (Translate)", "edge-tts (Multi-Accent Speech Synthesis)"],
+        "type": "serverless_chain"
+      },
+      "lip_sync_engine": { "engine": "Wav2Lip / SadTalker / LivePortrait", "type": "hf_gradio_client" },
+      "multi_track_stem_separator": { "engine": "ONNX HTDemucs / Spleeter Lite", "type": "webgpu" },
+      "auto_silence_remover": { "engine": "Web Audio API (-40dB Amplitude Threshold)", "type": "browser_native" },
+      "loudness_normalizer": { "engine": "EBU R128 Algorithm (-14 LUFS Target)", "type": "client_math" },
+      "noise_reducer": { "engine": "RNNoise / DeepFilterNet WASM", "type": "audio_worklet" }
+    },
+    "video_and_youtube_automation": {
+      "smart_auto_reframe_shorts": { "engine": "MediaPipe Face Tracking + Dynamic Bounding Box", "type": "client_render" },
+      "nle_video_editor": { "engine": "WebCodecs API (VideoEncoder/VideoDecoder)", "type": "hardware_accelerated" },
+      "thumbnail_ctr_heatmap": { "engine": "Sobel Operator Edge Detection + Saliency Map", "type": "canvas_math" },
+      "clickbait_nlp_scorer": { "engine": "Custom Heuristic CTR Matrix Formula", "type": "client_js" }
+    },
+    "growth_and_viral_hooks": {
+      "zero_signup_demo": { "type": "Instant Proof-of-Value Utility" },
+      "before_after_exporter": { "type": "Watermarked Dynamic Reel Generator for TikTok/Shorts" },
+      "compute_savings_dashboard": { "type": "Gamified Local Savings Social Flex Share" },
+      "programmatic_seo": { "type": "Micro-Tools for Free High-Intent Search Traffic" }
+    },
+    "local_ai_and_nlp": {
+      "in_browser_llm": { "engine": "@mlc-ai/web-llm (Llama-3-8B / Phi-3)", "type": "webgpu_ram" },
+      "local_vector_search_rag": { "engine": "all-MiniLM-L6-v2 + Cosine Similarity Distance", "type": "wasm_vector_db" },
+      "intent_ner_extractor": { "engine": "bert-base-NER ONNX", "type": "wasm" }
+    },
+    "decentralization_and_p2p": {
+      "zero_relay_file_transfer": { "engine": "WebRTC Data Channels (64KB Binary Chunks)", "type": "mesh_network" },
+      "crdt_live_sync": { "engine": "Yjs / Automerge", "type": "conflict_free_state_engine" },
+      "ipfs_browser_node": { "engine": "helia", "type": "decentralized_storage" }
+    }
+  },
+  "quality_and_operational_targets": {
+    "output_accuracy": "95%+ via Zod Schema, Deterministic Temp (0.0), and Rigorous Math Algorithms",
+    "compute_distribution": "85% Client-Side Edge Compute / 15% Serverless Cloud Fallback",
+    "uptime_guarantee": "99.9% (Browser-Native Processing is Immune to Server Outages)",
+    "data_privacy": "100% Zero-Knowledge Client-Side Processing (GDPR / SOC2 Compliant)"
+  },
+  "initialization_sequence": [
+    "Verify WebGPU / WebAssembly support on client browser.",
+    "Initialize local memory rings and IndexedDB Virtual File System.",
+    "Load ONNX/WASM binary chunks via Service Workers.",
+    "Mount AethexFlow tool execution environment and sync local state with aethexflow_core_memory.json."
+  ],
+  "r6_13_attachment_contract": {
+    "root_memory_file": "aethexflow_core_memory.json",
+    "training_memory_file": "data/training/aethexflow_core_memory.json",
+    "ai_core_memory_appendix": "data/training/aethexflow_ai_core_memory.md#r613-enterprise-edge-memory",
+    "verification_test": "tests/edge-core-memory-r613.test.mjs"
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "schemaVersion": "aethexflow.tools.catalog.v1",
+  "catalogVersion": "2026.9.29-r8.5-tools-library-browser-paused-candidate",
+  "generatedAt": "2026-09-18T04:44:44.459Z",
+  "updateMode": "curated-evergreen",
+  "defaultVisibility": "public-curated-only",
+  "sourcePriority": ["aethex-static-registry"],
+  "cacheSeconds": 300,
+  "showPlannedPublic": false,
+  "publicToolLimit": 5,
+  "purchase": {
+    "audit": {
+      "name": "YouTube Paid Audit",
+      "productId": "1380904",
+      "variantId": "2157049",
+      "checkoutUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e",
+      "embedUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e?embed=1",
+      "entitlementProduct": "single_tool"
+    },
+    "toolsCreator": {
+      "name": "AethexflowTools creator",
+      "productId": "1380904",
+      "variantId": "2157049",
+      "checkoutUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e",
+      "embedUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e?embed=1",
+      "entitlementProduct": "single_tool",
+      "benefits": [
+        "all visible Aethex tools free",
+        "private AI tool creator",
+        "personal created tools shown only to that user"
+      ]
+    },
+    "singleTool": {
+      "name": "AethexFLOW TOOL",
+      "productId": "1380904",
+      "variantId": "2157049",
+      "checkoutUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e",
+      "embedUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e?embed=1",
+      "entitlementProduct": "single_tool",
+      "billing": "monthly",
+      "benefits": [
+        "single paid tool monthly access",
+        "paid tool activation with Lemon Squeezy license key",
+        "shared checkout link across paid tools"
+      ]
+    }
+  },
+  "categories": [
+    {
+      "id": "all",
+      "label": "All tools"
+    },
+    {
+      "id": "youtube",
+      "label": "YouTube Audit"
+    },
+    {
+      "id": "website",
+      "label": "Website"
+    },
+    {
+      "id": "shorts",
+      "label": "Shorts & Clips"
+    },
+    {
+      "id": "audio",
+      "label": "Audio & Dubbing"
+    }
+  ],
+  "tools": [
+    {
+      "id": "youtube-channel-audit",
+      "title": "Aethex YouTube Audit",
+      "description": "Public YouTube channel audit with evidence-based observations; paid report and illustrative scenario require a valid license.",
+      "category": "youtube",
+      "segment": "5.3",
+      "status": "beta",
+      "route": "/youtube-channel-audit",
+      "icon": "◎",
+      "badge": "Beta — live checks pending",
+      "executionMode": "server_api",
+      "apiEndpoint": "/api/audit",
+      "privacy": "public-data",
+      "aiConnectable": true,
+      "keywords": [
+        "youtube",
+        "channel",
+        "audit",
+        "seo",
+        "report",
+        "growth"
+      ],
+      "featured": true,
+      "freeForProducts": [
+        "tools_creator",
+        "pro",
+        "ai",
+        "single_tool"
+      ],
+      "enabled": true,
+      "visibility": "public"
+    },
+    {
+      "id": "website-health-check",
+      "title": "Website Health Check",
+      "description": "Public HTML/header heuristics with separately labeled, opt-in PageSpeed/Lighthouse measurements when configured; not a security penetration test.",
+      "category": "website",
+      "segment": "5.4",
+      "status": "beta",
+      "route": "/website-health-check",
+      "icon": "⌁",
+      "badge": "Beta — live checks pending",
+      "executionMode": "server_api",
+      "apiEndpoint": "/api/tools/run",
+      "privacy": "public-data",
+      "aiConnectable": true,
+      "keywords": [
+        "website",
+        "seo",
+        "audit",
+        "accessibility",
+        "trust"
+      ],
+      "featured": true,
+      "freeForProducts": [
+        "tools_creator",
+        "pro",
+        "ai",
+        "single_tool"
+      ],
+      "enabled": true,
+      "visibility": "public"
+    },
+    {
+      "id": "personal-ai-tool-creator",
+      "title": "AI Tool Creator",
+      "description": "Licensed users can create private AI-powered tools for their own workspace. Created tools are stored locally and never appear in the public catalog.",
+      "category": "private",
+      "segment": "5.0.2",
+      "status": "licensed",
+      "route": "",
+      "icon": "＋",
+      "badge": "Tools Creator license",
+      "executionMode": "ai_workspace_local",
+      "privacy": "private-local-user-tools",
+      "aiConnectable": true,
+      "enabled": true,
+      "visibility": "private",
+      "productId": "1380904",
+      "variantId": "2157049",
+      "checkoutUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e",
+      "embedUrl": "https://aethexflow.lemonsqueezy.com/checkout/buy/6e80a98e-c5d5-49c9-97b7-ba14be5bbe6e?embed=1",
+      "keywords": [
+        "tool creator",
+        "custom tools",
+        "private tools",
+        "ai builder",
+        "personal workspace"
+      ]
+    },
+    {
+      "id": "shorts-creator",
+      "title": "Shorts Creator",
+      "description": "Prepare vertical clips in the existing local Video Studio. User-selected trim, 9:16 crop, title/logo and local WebM export. Automated highlights are not available.",
+      "category": "shorts",
+      "status": "beta",
+      "route": "/video?mode=shorts",
+      "icon": "▣",
+      "badge": "Local workflow · beta",
+      "executionMode": "local_page",
+      "privacy": "local media",
+      "aiConnectable": false,
+      "enabled": true,
+      "visibility": "public",
+      "keywords": [
+        "shorts"
+      ]
+    },
+    {
+      "id": "dubbing-studio",
+      "title": "Dubbing Studio",
+      "description": "Load your own translated audio track, preview against a video and export the mixed local WebM. Automatic transcription, translation and neural synthesis require future dedicated compute.",
+      "category": "audio",
+      "status": "beta",
+      "route": "/video?mode=dubbing",
+      "icon": "♫",
+      "badge": "Local workflow · beta",
+      "executionMode": "local_page",
+      "privacy": "local media",
+      "aiConnectable": false,
+      "enabled": true,
+      "visibility": "public",
+      "keywords": [
+        "dubbing"
+      ]
+    },
+    {
+      "id": "rights-safe-audio-studio",
+      "title": "Rights-Safe Audio Studio",
+      "description": "Reuse the existing local audio processing studio with rights confirmation and WAV export; runs isolated inside AethexFlow.",
+      "category": "audio",
+      "status": "beta",
+      "route": "/tools?tool=rights-safe-audio-studio",
+      "icon": "♫",
+      "badge": "Local workflow · beta",
+      "executionMode": "local_page",
+      "privacy": "local media",
+      "aiConnectable": false,
+      "enabled": true,
+      "visibility": "public",
+      "keywords": [
+        "rights",
+        "safe",
+        "audio"
+      ]
+    }
+  ],
+  "retiredPublicTools": [
+    "youtube-video-diagnosis",
+    "youtube-channel-intelligence",
+    "youtube-channel-comparison",
+    "youtube-title-analyzer",
+    "youtube-metadata-builder",
+    "forecast-engine-v3",
+    "competitor-explorer",
+    "domain-email-trust-check",
+    "seo-metadata-audit",
+    "robots-sitemap-schema-checker",
+    "social-image-resizer",
+    "image-upscaler",
+    "image-compressor-converter",
+    "thumbnail-safe-zone",
+    "image-metadata-cleaner",
+    "image-ocr",
+    "pdf-ocr",
+    "pdf-split-merge",
+    "document-ai-summary",
+    "what-can-i-run",
+    "hardware-capability-score",
+    "upgrade-path-advisor",
+    "social-growth-calculator",
+    "invoice-quote-generator",
+    "live-content-production-planner",
+    "content-calendar-generator",
+    "video-converter-compressor",
+    "media-metadata-reader",
+    "thumbnail-frame-extractor",
+    "ai-video-upscaler-interface"
+  ],
+  "adminUpdate": {
+    "envJson": null,
+    "remoteUrl": null,
+    "apiEndpoint": "/api/tools/registry",
+    "runnerEndpoint": "/api/tools/run",
+    "rule": "Use same schema; tools merge by stable id; disabled/retired tools are hidden from public UI."
+  }
+}

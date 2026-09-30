@@ -1,0 +1,23 @@
+# Aethex Flow
+
+Aethex Flow AI: https://aethexflow.online/
+
+> Aethex Flow is a privacy-conscious AI workspace with a deliberately curated public tool catalog.
+
+## Public tools
+- [All public tools](https://aethexflow.online/tools)
+- Aethex YouTube Audit: public-data channel audit and structured report.
+- Website Health Check: public SEO, trust, accessibility basics, security headers and machine-readability checks.
+- Can My PC Run It?: transparent local CPU/GPU/RAM/VRAM capability estimator.
+
+## Platform
+- [AI workspace](https://aethexflow.online/)
+- [About](https://aethexflow.online/about)
+- [Services](https://aethexflow.online/services)
+- [Portfolio](https://aethexflow.online/portfolio)
+- [Trust & verification](https://aethexflow.online/trust)
+- [How we work](https://aethexflow.online/how-we-work)
+- [Privacy](https://aethexflow.online/privacy)
+- [Contact](https://aethexflow.online/contact)
+
+The licensed AI Tool Creator stores user-created tools privately in that user's browser workspace; those tools are not part of the public catalog.

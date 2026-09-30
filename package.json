@@ -1,0 +1,21 @@
+{
+  "name": "aethexflow-unified-web",
+  "private": true,
+  "version": "2026.09.30-capability-expansion",
+  "scripts": {
+    "dev": "netlify dev",
+    "build:deploy": "npm run build",
+    "build": "npm run compile:modern && node scripts/verify-modern-build.mjs && node scripts/build-modern.mjs",
+    "check": "node vendor/typescript/bin/tsc -p tsconfig.modern.json --noEmit",
+    "compile:modern": "node scripts/clean-modern-output.mjs && node vendor/typescript/bin/tsc -p tsconfig.modern.json && node scripts/write-modern-manifest.mjs",
+    "local:companion": "cd local-companion && npm start",
+    "local:companion:test": "cd local-companion && npm test",
+    "build:cloudflare": "npm run build && node scripts/build-cloudflare.mjs",
+    "verify:production": "node scripts/verify-production.mjs",
+    "test": "npm run check && npm run build && npm run verify:production",
+    "qa:netlify-clean": "node scripts/qa-netlify-clean.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.0"
+  }
+}

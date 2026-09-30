@@ -1,0 +1,1 @@
+This folder is the ACTUAL AethexFlow AI public source, not a documentation-only planning workspace. Read AGENTS.md and docs/EXECUTION-ENTRY.md. Work on existing TypeScript/Netlify source, preserve it and run available checks. Keep Aethex Council entirely separate. Do not deploy or configure secrets without owner approval. Report verified evidence rather than assumptions.

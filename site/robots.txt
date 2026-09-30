@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /.netlify/
+Disallow: /netlify/
+Disallow: /system-check
+Disallow: /system-check.html
+Disallow: /vqxmtprnkswzfdhy/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /system-check
+Disallow: /system-check.html
+Disallow: /vqxmtprnkswzfdhy/
+
+Sitemap: https://aethexflow.online/sitemap.xml

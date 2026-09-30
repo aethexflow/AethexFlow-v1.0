@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Deletion — AethexFlow</title>
+  <meta name="description" content="Data Deletion for AethexFlow AI.">
+  <meta name="robots" content="index,follow">
+  <style>
+    :root{color-scheme:light dark;--red:#dc1f32;--fg:#161316;--muted:#675d63;--card:#fff;--line:#e8d7db;background:#fff7f8;color:var(--fg)}@media(prefers-color-scheme:dark){:root{--fg:#fff5f6;--muted:#cbbbc0;--card:#171215;--line:#38272d;background:#0e0b0d}}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.65}main{max-width:920px;margin:0 auto;padding:48px 20px}header,footer{max-width:920px;margin:0 auto;padding:20px}a{color:var(--red)}.brand{font-weight:900;text-decoration:none;color:inherit}.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;margin:18px 0}h1{font-size:clamp(2rem,5vw,3.6rem);line-height:1;margin:24px 0}h2{margin-top:32px}.muted{color:var(--muted)}ul{padding-left:1.2rem}code{background:rgba(220,31,50,.1);padding:.1rem .28rem;border-radius:.35rem}.links{display:flex;gap:12px;flex-wrap:wrap}hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+  </style>
+</head>
+<body>
+<header><a class="brand" href="/">AethexFlow AI</a></header>
+<main>
+<section class="card"><h1>User Data Deletion</h1><p>AethexFlow users can request deletion of account data, workspace data, Library items, uploaded assets, workflow records, and connected Google/YouTube tokens stored by AethexFlow.</p><h2>How to request deletion</h2><ol><li>Email <a href="mailto:privacy@aethexflow.online">privacy@aethexflow.online</a> from the account email address.</li><li>Use the subject: <code>AethexFlow Data Deletion Request</code>.</li><li>Include the email used to sign in and whether you want full account deletion or specific data deletion.</li></ol><h2>Google/YouTube access revocation</h2><p>You may also revoke AethexFlow access from your Google Account permissions page. After revocation, AethexFlow will no longer be able to use those tokens. You can separately request deletion of stored connected-account records.</p><h2>Timeline</h2><p>Deletion requests are reviewed and processed as soon as practical. Backup/log deletion may follow standard operational retention periods where required for security, fraud prevention, or legal compliance.</p><h2>Automated endpoint</h2><p>The automated deletion queue is currently disabled. <code>/api/data-deletion-request</code> will return <code>503 DELETION_QUEUE_UNAVAILABLE</code> and does not constitute a submitted request. Use the email process above until a durable verified workflow is available.</p></section>
+</main>
+<footer class="muted"><hr><div class="links"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/data-deletion/">Data deletion</a><a href="/cookie-policy/">Cookies</a><a href="/refund-policy/">Refunds</a></div><p>Last updated: 2026-09-24</p></footer>
+</body>
+</html>

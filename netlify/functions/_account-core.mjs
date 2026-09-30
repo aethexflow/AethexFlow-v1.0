@@ -1,0 +1,14 @@
+import crypto from 'node:crypto';
+export const ACCOUNT_COOKIE='aethex_account';
+export function normalizeEmail(v){const e=String(v||'').trim().toLowerCase();return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&e.length<=254?e:''}
+export function passwordValid(v){const s=String(v||'');return s.length>=10&&s.length<=200}
+export function hashEmail(email){return crypto.createHash('sha256').update(String(email)).digest('hex')}
+export function newToken(bytes=32){return crypto.randomBytes(bytes).toString('base64url')}
+export function tokenHash(token){return crypto.createHash('sha256').update(String(token)).digest('hex')}
+export function hashPassword(password,salt=crypto.randomBytes(16).toString('base64url')){const N=16384,r=8,p=1;const out=crypto.scryptSync(String(password),salt,64,{N,r,p,maxmem:64*1024*1024}).toString('base64url');return `scrypt$${N}$${r}$${p}$${salt}$${out}`}
+export function verifyPassword(password,encoded){try{const[a,Ns,rs,ps,salt,expected]=String(encoded||'').split('$');if(a!=='scrypt')return false;const out=crypto.scryptSync(String(password),salt,64,{N:Number(Ns),r:Number(rs),p:Number(ps),maxmem:64*1024*1024}).toString('base64url');const x=Buffer.from(out),y=Buffer.from(expected);return x.length===y.length&&crypto.timingSafeEqual(x,y)}catch{return false}}
+export function signSession(payload,secret,ttlSeconds=60*60*24*14){if(!secret)throw new Error('ACCOUNT_SESSION_SECRET is not configured.');const now=Math.floor(Date.now()/1000),p={...payload,iat:now,exp:now+ttlSeconds,iss:'aethexflow-account'};const body=Buffer.from(JSON.stringify(p)).toString('base64url');const sig=crypto.createHmac('sha256',secret).update(body).digest('base64url');return `${body}.${sig}`}
+export function verifySession(token,secret){try{const[body,sig]=String(token||'').split('.');if(!body||!sig||!secret)return null;const expected=crypto.createHmac('sha256',secret).update(body).digest('base64url'),x=Buffer.from(sig),y=Buffer.from(expected);if(x.length!==y.length||!crypto.timingSafeEqual(x,y))return null;const p=JSON.parse(Buffer.from(body,'base64url').toString('utf8'));if(p.iss!=='aethexflow-account'||!p.exp||p.exp<Math.floor(Date.now()/1000))return null;return p}catch{return null}}
+export function cookieFromHeader(raw,name=ACCOUNT_COOKIE){const m=String(raw||'').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));if(!m)return'';try{return decodeURIComponent(m[1])}catch{return''}}
+export function sessionMatchesAccount(session,account){return Boolean(session&&account&&session.sub===account.id&&Number(session.sv||0)===Number(account.sessionVersion||0))}
+export function publicAccount(a){return a?{id:a.id,email:a.email,emailVerified:Boolean(a.emailVerified),displayName:a.displayName||'',authProviders:Array.isArray(a.authProviders)?a.authProviders:[],createdAt:a.createdAt,updatedAt:a.updatedAt,plan:a.plan||'free'}:null}

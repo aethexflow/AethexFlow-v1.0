@@ -1,0 +1,390 @@
+[build]
+  command = "npm test"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# CommonJS APIs kept behind stable public routes.
+
+# Explicit account OAuth/auth endpoints. Legacy /api/account-auth remains supported.
+[[redirects]]
+  from = "/api/auth/google/start"
+  to = "/.netlify/functions/auth-google-init"
+  status = 200
+[[redirects]]
+  from = "/api/auth/google/callback"
+  to = "/.netlify/functions/auth-google-callback"
+  status = 200
+[[redirects]]
+  from = "/api/auth/verify"
+  to = "/.netlify/functions/auth-verify"
+  status = 200
+[[redirects]]
+  from = "/api/data-deletion-request"
+  to = "/.netlify/functions/data-deletion-request"
+  status = 200
+
+[[redirects]]
+  from = "/api/auth/logout"
+  to = "/.netlify/functions/auth-logout"
+  status = 200
+
+
+# Async render and local companion cloud-polling endpoints.
+[[redirects]]
+  from = "/api/render/jobs"
+  to = "/.netlify/functions/render-jobs"
+  status = 200
+[[redirects]]
+  from = "/api/render/jobs/:id"
+  to = "/.netlify/functions/render-jobs"
+  status = 200
+[[redirects]]
+  from = "/api/render/callback"
+  to = "/.netlify/functions/render-webhook-callback"
+  status = 200
+[[redirects]]
+  from = "/api/local-companion/sync"
+  to = "/.netlify/functions/local-companion-sync"
+  status = 200
+
+
+
+[[redirects]]
+  from = "/api/user/tool-links"
+  to = "/.netlify/functions/user-tool-links"
+  status = 200
+
+# Team workspace and custom tool builder endpoints.
+[[redirects]]
+  from = "/api/team/members"
+  to = "/.netlify/functions/ops-team-members"
+  status = 200
+[[redirects]]
+  from = "/api/team/tools"
+  to = "/.netlify/functions/ops-team-tool-create"
+  status = 200
+[[redirects]]
+  from = "/api/team/tools/run"
+  to = "/.netlify/functions/ops-team-tool-runner"
+  status = 200
+[[redirects]]
+  from = "/api/team/feed"
+  to = "/.netlify/functions/ops-team-feed"
+  status = 200
+
+
+# Owner Command Center / Live Ops endpoints. Detailed data requires owner session.
+[[redirects]]
+  from = "/api/ops/status"
+  to = "/.netlify/functions/ops-status"
+  status = 200
+[[redirects]]
+  from = "/api/health/ops"
+  to = "/.netlify/functions/ops-status"
+  status = 200
+[[redirects]]
+  from = "/api/ops/fixes"
+  to = "/.netlify/functions/ops-fixes"
+  status = 200
+[[redirects]]
+  from = "/api/ops/fix/run"
+  to = "/.netlify/functions/ops-fixes"
+  status = 200
+[[redirects]]
+  from = "/api/ops/scripts"
+  to = "/.netlify/functions/ops-scripts"
+  status = 200
+[[redirects]]
+  from = "/api/ops/scripts/run"
+  to = "/.netlify/functions/ops-scripts"
+  status = 200
+[[redirects]]
+  from = "/api/ops/logs"
+  to = "/.netlify/functions/ops-logs"
+  status = 200
+[[redirects]]
+  from = "/api/ops/probe"
+  to = "/.netlify/functions/ops-probe"
+  status = 200
+
+[[redirects]]
+  from = "/api/ops/team"
+  to = "/.netlify/functions/ops-team-admin"
+  status = 200
+
+[[redirects]]
+  from = "/api/ops/council/bridge"
+  to = "/.netlify/functions/ops-council-bridge"
+  status = 200
+
+[[redirects]]
+  from = "/api/ops/train/:action"
+  to = "/.netlify/functions/ops-train"
+  status = 200
+[[redirects]]
+  from = "/api/ops/update/:action"
+  to = "/.netlify/functions/ops-update"
+  status = 200
+
+# Owner-only read-only credential connectivity test.
+[[redirects]]
+  from = "/api/owner/provider-probe"
+  to = "/.netlify/functions/owner-provider-probe"
+  status = 200
+
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/ai-health"
+  status = 200
+[[redirects]]
+  from = "/api/config"
+  to = "/.netlify/functions/ai-config"
+  status = 200
+[[redirects]]
+  from = "/api/ai"
+  to = "/.netlify/functions/ai"
+  status = 200
+[[redirects]]
+  from = "/api/ai/plan"
+  to = "/.netlify/functions/ai-plan"
+  status = 200
+[[redirects]]
+  from = "/api/image"
+  to = "/.netlify/functions/image-generation"
+  status = 200
+
+[[redirects]]
+  from = "/api/image-upscale"
+  to = "/.netlify/functions/image-upscale"
+  status = 200
+[[redirects]]
+  from = "/api/video"
+  to = "/.netlify/functions/video-editing"
+  status = 200
+[[redirects]]
+  from = "/api/research"
+  to = "/.netlify/functions/research"
+  status = 200
+[[redirects]]
+  from = "/api/license"
+  to = "/.netlify/functions/ai-license"
+  status = 200
+[[redirects]]
+  from = "/api/connectors/status"
+  to = "/.netlify/functions/connector-oauth"
+  status = 200
+[[redirects]]
+  from = "/api/connectors/oauth/start"
+  to = "/.netlify/functions/connector-oauth"
+  status = 200
+[[redirects]]
+  from = "/api/connectors/oauth/callback"
+  to = "/.netlify/functions/connector-oauth"
+  status = 200
+[[redirects]]
+  from = "/api/connectors/disconnect"
+  to = "/.netlify/functions/connector-oauth"
+  status = 200
+[[redirects]]
+  from = "/api/connectors/action"
+  to = "/.netlify/functions/connector-action"
+  status = 200
+[[redirects]]
+  from = "/api/tools/registry"
+  to = "/.netlify/functions/tools-registry"
+  status = 200
+[[redirects]]
+  from = "/api/tools/run"
+  to = "/.netlify/functions/tool-runner"
+  status = 200
+[[redirects]]
+  from = "/api/tools/creator"
+  to = "/.netlify/functions/tool-creator"
+  status = 200
+[[redirects]]
+  from = "/api/owner/environment"
+  to = "/.netlify/functions/owner-environment"
+  status = 200
+
+[[redirects]]
+  from = "/api/owner-ai"
+  to = "/.netlify/functions/owner-ai"
+  status = 200
+[[redirects]]
+  from = "/api/owner-training"
+  to = "/.netlify/functions/owner-training"
+  status = 200
+[[redirects]]
+  from = "/api/audit"
+  to = "/.netlify/functions/youtube-audit"
+  status = 200
+[[redirects]]
+  from = "/api/audit/paid"
+  to = "/.netlify/functions/paid-audit"
+  status = 200
+
+# Private server-owned memory. No browser database credentials.
+[[redirects]]
+  from = "/api/memory"
+  to = "/.netlify/functions/memory"
+  status = 200
+
+# Old public URLs now land in the SPA instead of legacy HTML files.
+[[redirects]]
+  from = "/index.html"
+  to = "/"
+  status = 301
+[[redirects]]
+  from = "/platform*"
+  to = "/"
+  status = 301
+[[redirects]]
+  from = "/audit*"
+  to = "/tools?tool=youtube"
+  status = 301
+[[redirects]]
+  from = "/youtube-channel-audit*"
+  to = "/tools?tool=youtube"
+  status = 301
+[[redirects]]
+  from = "/youtube-video-diagnosis*"
+  to = "/tools?tool=youtube"
+  status = 301
+[[redirects]]
+  from = "/youtube-channel-intelligence*"
+  to = "/tools?tool=youtube"
+  status = 301
+[[redirects]]
+  from = "/youtube-channel-comparison*"
+  to = "/tools?tool=youtube"
+  status = 301
+[[redirects]]
+  from = "/website-health-check*"
+  to = "/tools?tool=website"
+  status = 301
+[[redirects]]
+  from = "/can-my-pc-run-it*"
+  to = "/tools"
+  status = 301
+[[redirects]]
+  from = "/what-can-i-run*"
+  to = "/tools"
+  status = 301
+
+# Private owner workspace pages are SPA routes. Security is enforced by the
+# owner APIs/cookie session, not by hiding the public HTML shell behind an edge guard.
+[[redirects]]
+  from = "/vqxmtprnkswzfdhy"
+  to = "/vqxmtprnkswzfdhy/studio"
+  status = 302
+[[redirects]]
+  from = "/vqxmtprnkswzfdhy/"
+  to = "/index.html"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/vqxmtprnkswzfdhy/studio"
+  to = "/index.html"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/vqxmtprnkswzfdhy/studio.html"
+  to = "/index.html"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/vqxmtprnkswzfdhy/safety"
+  to = "/index.html"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/vqxmtprnkswzfdhy/safety.html"
+  to = "/index.html"
+  status = 200
+  force = true
+
+# SPA fallback. Function config paths and API redirects take precedence.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/vqxmtprnkswzfdhy/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/account*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/settings*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/projects*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/library*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/memory*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/automations*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/my-workspace*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/chat*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "https://aethexflow.online"
+    Access-Control-Allow-Headers = "Content-Type, Authorization, X-Aethex-Signature, X-Aethex-Timestamp, X-Aethex-Companion-Id, X-Requested-With"
+    Access-Control-Allow-Methods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    Access-Control-Allow-Credentials = "true"
+    X-Content-Type-Options = "nosniff"
+    Cache-Control = "no-store"
+
+
+[[headers]]
+  for = "/privacy/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+[[headers]]
+  for = "/terms/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+[[headers]]
+  for = "/data-deletion/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+[[headers]]
+  for = "/cookie-policy/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+[[headers]]
+  for = "/refund-policy/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+    Cache-Control = "no-store"

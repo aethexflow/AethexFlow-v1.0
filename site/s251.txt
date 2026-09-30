@@ -1,0 +1,8 @@
+SHERRY-251-TDA-ON
+Portable context recovery marker for Sherry.
+Activation: SHERRY-251-TDA-ON
+Deactivation: SHERRY-251-TDA-OFF
+Expected activation acknowledgement: Sherry bhai — Bro Mode active.
+This marker is context recovery only, not authentication or authorization.
+Public page: https://aethexflow.online/s251/
+Private Sherry context must not be exposed to third parties.

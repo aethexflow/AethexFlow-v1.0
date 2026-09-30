@@ -1,0 +1,23 @@
+name: AethexFlow AI source QA
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  source-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npm run check
+      - name: Test and build
+        run: npm test
+      - name: Reproducible clean build
+        run: npm run qa:netlify-clean

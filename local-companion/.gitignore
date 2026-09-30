@@ -1,0 +1,8 @@
+data/
+node_modules/
+*.log
+knowledge/ahlesunnat/pdfs/*.pdf
+knowledge/ahlesunnat/pdfs/*.PDF
+__pycache__/
+*.pyc
+.research-venv/
