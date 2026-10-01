@@ -29,7 +29,7 @@ export const probes = [
     } catch (e) { return result(id, label, 'failed', 'high', String(e?.message || e).slice(0, 160), 'Netlify Blobs is unavailable to this function.', 'live'); }
   } },
   { id: 'probe:public-config', label: 'Owner runtime config loads', verified: 'live', run: async () => {
-    const id = 'probe:public-config', label: 'Owner runtime config loads';
+    const id = 'probe:public-config', label = 'Owner runtime config loads';
     try {
       const { getOwnerRuntimeConfig, publicConfigView } = await import('../_owner-runtime-config.mjs');
       const cfg = await getOwnerRuntimeConfig(); const view = publicConfigView(cfg);
@@ -54,7 +54,7 @@ export const probes = [
     } catch (e) { return result(id, label, 'failed', 'high', String(e?.message || e).slice(0, 160), 'Blob storage must work first.', 'live'); }
   } },
   { id: 'probe:ai-provider', label: 'AI provider credential present', verified: 'configured-only', run: async () => {
-    const id = 'probe:ai-provider', label: 'AI provider credential present';
+    const id = 'probe:ai-provider', label = 'AI provider credential present';
     const names = ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'HUGGINGFACE_API_KEY', 'CUSTOM_AI_API_KEY'];
     let configured = [];
     try { const { getRuntimeSecrets } = await import('../_owner-secret-vault.mjs'); const all = await getRuntimeSecrets(names); configured = names.filter(n => all[n]); } catch { configured = names.filter(present); }
@@ -78,7 +78,7 @@ export const probes = [
 
 export async function runProbe(p) {
   try { return await p.run(); }
-  catch (e) { return result(p.id, p.label, 'failed', 'high', `probe crashed: ${String(p?.message || e).slice(0, 140)}`, 'This is a bug in the probe, not necessarily in your setup.', p.verified); }
+  catch (e) { return result(p.id, p.label, 'failed', 'high', `probe crashed: ${String(e?.message || e).slice(0, 140)}`, 'This is a bug in the probe, not necessarily in your setup.', p.verified); }
 }
 export async function runAllProbes() { return Promise.all(probes.map(runProbe)); }
 export const summarize = checks => ({
