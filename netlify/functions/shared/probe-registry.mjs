@@ -72,7 +72,7 @@ export const probes = [
       if (mod?.currentRoute) route = mod.currentRoute();
     } catch {}
     const gh = present('AETHEX_UPDATE_GITHUB_REPO') && present('AETHEX_UPDATE_GITHUB_TOKEN');
-    return result(id, label, route.usesNetlifyDeployCredits ? 'warn' : 'ok', route.usesNetlifyDeployCredits ? 'medium' : 'low', `\({route.label}\){gh ? '; GitHub updater credentials present' : '; GitHub updater credentials not set (in-panel ZIP publishing unavailable)'}`, route.summary, 'configured-only');
+    return result(id, label, route.usesNetlifyDeployCredits ? 'warn' : 'ok', route.usesNetlifyDeployCredits ? 'medium' : 'low', `${route.label}${gh ? '; GitHub updater credentials present' : '; GitHub updater credentials not set (in-panel ZIP publishing unavailable)'}`, route.summary, 'configured-only');
   } },
 ];
 
