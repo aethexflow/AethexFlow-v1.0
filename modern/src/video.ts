@@ -29,6 +29,7 @@ async function renderJob(path:string, init:RequestInit={}){
   const text=await r.text();let d:any={};try{d=text?JSON.parse(text):{}}catch{d={text}};if(!r.ok)throw new Error(d.error||('Render job request failed ('+r.status+')'));return d;
 }
 function sleep(ms:number){return new Promise(r=>setTimeout(r,ms))}
+function esc(value:string){const map:Record<string,string>={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};return String(value).replace(/[&<>"']/g,ch=>map[ch]||ch)}
 
 let sourceUrl = '';
 let logoUrl = '';
