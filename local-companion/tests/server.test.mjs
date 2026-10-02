@@ -30,3 +30,5 @@ test('research imported text is distinguishable from title metadata and gives ex
   assert.equal(d.textResults[0].sourceKind,'ahlesunnat-paper');
  }finally{if(old)fs.writeFileSync(file,old);else fs.rmSync(file,{force:true})}
 });
+
+test('deterministic calculator API returns result and basis',async()=>{const r=await post('/api/calculate',{expression:'25% of 480'});assert.equal(r.status,200);const j=await r.json();assert.equal(j.value,120);assert.match(j.basis,/deterministic/i)});
