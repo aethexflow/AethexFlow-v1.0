@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "status_values": [
+    "verified_source",
+    "verified_live",
+    "configured_not_runtime_verified",
+    "planned_or_target"
+  ],
+  "capabilities": [
+    {
+      "id": "chat",
+      "label": "AI chat",
+      "status": "verified_source",
+      "evidence": [
+        "modern/src/app.ts",
+        "netlify/functions/ai.js"
+      ]
+    },
+    {
+      "id": "research",
+      "label": "Web research",
+      "status": "verified_source",
+      "evidence": [
+        "netlify/functions/research.js"
+      ]
+    },
+    {
+      "id": "tools",
+      "label": "Focused tool registry and runner",
+      "status": "verified_live",
+      "evidence": [
+        "Netlify production deploy includes tool-runner and tools-registry"
+      ]
+    },
+    {
+      "id": "image",
+      "label": "Image generation/editing",
+      "status": "configured_not_runtime_verified",
+      "evidence": [
+        "modern/src/image.ts",
+        "netlify/functions/image-generation.js"
+      ]
+    },
+    {
+      "id": "video",
+      "label": "Video workflows",
+      "status": "configured_not_runtime_verified",
+      "evidence": [
+        "modern/src/video.ts",
+        "netlify/functions/video-editing.js"
+      ]
+    },
+    {
+      "id": "connectors",
+      "label": "OAuth connectors",
+      "status": "configured_not_runtime_verified",
+      "evidence": [
+        "modern/src/connectors.ts",
+        "netlify/functions/connector-lib.js"
+      ]
+    },
+    {
+      "id": "projects",
+      "label": "Projects/workspaces",
+      "status": "verified_source",
+      "evidence": [
+        "modern/src/app.ts",
+        "public.aethex_projects",
+        "public.aethex_workspaces"
+      ]
+    },
+    {
+      "id": "memory",
+      "label": "Encrypted durable memory",
+      "status": "verified_source",
+      "evidence": [
+        "netlify/functions/_memory-core.mjs",
+        "public.aethex_memory"
+      ]
+    },
+    {
+      "id": "browser",
+      "label": "Desktop browser bridge",
+      "status": "verified_source",
+      "evidence": [
+        "modern/src/browser-agent.ts",
+        "local-companion/local-bridge/bridge.mjs"
+      ]
+    },
+    {
+      "id": "automations",
+      "label": "Scheduled automation framework",
+      "status": "verified_live",
+      "evidence": [
+        "Netlify production deploy includes automation-scheduler"
+      ]
+    }
+  ]
+}

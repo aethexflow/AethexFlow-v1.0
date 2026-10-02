@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-10-02",
+  "classification": "verified_phase1_product_baseline",
+  "product": {
+    "name": "AethexFlow AI",
+    "domain": "https://aethexflow.online",
+    "positioning": "AI workspace for research, creation, analysis and focused tools"
+  },
+  "production": {
+    "hosting": "Netlify",
+    "repository": "aethexflow/AethexFlow-v1.0",
+    "branch": "main",
+    "verified_deployed_commit": "adee2570edc9e318057e99206db7badfada1134b",
+    "current_source_head_at_audit": "1d7ee7d5abb19d320dd414bdaad0be140f4b1565",
+    "supabase_project_ref": "rdwjmyoqtyjlwjujofir"
+  },
+  "auth": {
+    "current_authority": "AethexFlow custom account store and signed same-origin sessions",
+    "supabase_auth_status": "not the current public account authority",
+    "email_verification": "implemented; production runtime flag must be checked before claiming it is enforced"
+  },
+  "data_boundaries": {
+    "production_database": "rdwjmyoqtyjlwjujofir",
+    "secondary_nonproduction_database": "unvszsianxnslefjvfrw",
+    "secrets": "server-side only; never include real credentials in training or public datasets"
+  }
+}
