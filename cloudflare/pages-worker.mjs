@@ -95,8 +95,9 @@ async function accountAuth(req,front){
     if(!email||password.length<10)return json(400,{ok:false,error:'Use a valid email and a password of at least 10 characters.'});
     const rr=await sbAuth('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password,options:{emailRedirectTo:front.origin+'/account?verified=1'}})});
     const d=await rr.json().catch(()=>({}));if(!rr.ok)return json(rr.status,{ok:false,error:d.msg||d.error_description||d.message||'Account creation failed.'});
-    let out=json(200,{ok:true,authenticated:Boolean(d.session),account:d.user?publicAccount(d.user):null,emailVerificationRequired:!d.session,emailSent:!d.session});
-    if(d.session)out=withExtraHeaders(out,authCookieHeaders(d.session));return out;
+    const signupSession=d?.access_token?d:d?.session||null;
+    let out=json(200,{ok:true,authenticated:Boolean(signupSession),account:d.user?publicAccount(d.user):null,emailVerificationRequired:!signupSession,emailSent:!signupSession});
+    if(signupSession)out=withExtraHeaders(out,authCookieHeaders(signupSession));return out;
   }
   if(action==='login'){
     const rr=await sbAuth('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:String(body.email||'').trim(),password:String(body.password||'')})});
@@ -198,7 +199,9 @@ async function automations(req,id=''){
 async function toolsRegistry(req,env){
   const u=new URL('/data/ai-tools.json',req.url),r=await env.ASSETS.fetch(new Request(u));
   if(!r.ok)return json(503,{ok:false,error:'Tool catalog is unavailable.'});
-  const d=await r.json();return json(200,{ok:true,tools:(d.tools||[]).filter(x=>x.enabled!==false),purchase:d.purchase||{},catalogVersion:d.catalogVersion});
+  const d=await r.json();const serverReady=new Set(['website-health-check']);
+  const tools=(d.tools||[]).map(x=>{const local=x.executionMode==='local_page'||x.executionMode==='ai_workspace_local';const enabled=x.enabled!==false&&(local||serverReady.has(x.id));return {...x,enabled,status:enabled?x.status:'adapter-pending',badge:enabled?x.badge:'Cloudflare adapter pending'};});
+  return json(200,{ok:true,tools,purchase:d.purchase||{},catalogVersion:d.catalogVersion});
 }
 function safePublicUrl(raw){
   try{const u=new URL(String(raw||''));if(!['http:','https:'].includes(u.protocol))return null;const h=u.hostname.toLowerCase();
