@@ -3,8 +3,8 @@
   "private": true,
   "version": "2026.09.30-R8.9-merged-blobs-knowledge-fix",
   "scripts": {
-    "dev": "netlify dev",
-    "build:deploy": "npm run build",
+    "dev": "npm run dev:cloudflare",
+    "build:deploy": "npm run build:cloudflare",
     "build": "npm run compile:modern && node scripts/verify-modern-build.mjs && node scripts/build-modern.mjs",
     "check": "node vendor/typescript/bin/tsc -p tsconfig.modern.json --noEmit",
     "compile:modern": "node scripts/clean-modern-output.mjs && node vendor/typescript/bin/tsc -p tsconfig.modern.json && node scripts/write-modern-manifest.mjs",
@@ -13,7 +13,6 @@
     "build:cloudflare": "npm run build && node scripts/build-cloudflare.mjs",
     "verify:production": "node scripts/verify-production.mjs",
     "test": "npm run check && npm run build:cloudflare && npm run verify:production && npm run qa:cloudflare",
-    "qa:functions": "node scripts/qa-functions.mjs",
     "dev:cloudflare": "npm run build:cloudflare && npx wrangler pages dev dist",
     "qa:cloudflare": "node scripts/qa-cloudflare.mjs"
   },
