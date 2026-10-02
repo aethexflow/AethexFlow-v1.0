@@ -9,6 +9,7 @@ export const PROFESSIONAL_SHORTS_PRESET = Object.freeze({
   encode:{preset:'slow',crf:17,maxrate:'12M',bufsize:'24M',audioBitrate:'192k'},
   audio:{targetLufs:-14,truePeak:-1.5,lra:11},
   background:{blur:28,dim:0.46},
+  overlayRegion:{x:0.54,y:0.62,w:0.46,h:0.38},
   safe:{top:96,right:48,bottom:132,left:48},
   quality:{minWidth:1080,minHeight:1920,maxAspectError:0.002,minDurationRatio:0.96},
 });
@@ -80,8 +81,16 @@ export function buildLayeredFilter({sourceWidth=1920,sourceHeight=1080,directive
   const x=focusX(focus,sourceWidth,cropW),y=Math.max(0,Math.round((sourceHeight-cropH)/2));
   const bg=`[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=luma_radius=${preset.background.blur}:luma_power=1,colorchannelmixer=rr=${preset.background.dim}:gg=${preset.background.dim}:bb=${preset.background.dim}[bg]`;
   const fg=`[0:v]crop=${cropW}:${cropH}:${x}:${y},scale=${W}:${H}:flags=lanczos,unsharp=5:5:0.35:5:5:0.0[fg]`;
-  const compose=`[bg][fg]overlay=0:0:format=auto[outv]`;
-  return {filter:[bg,fg,compose].join(';'),crop:{x,y,w:cropW,h:cropH},focus,zoom};
+  const filters=[bg,fg],base='[bg][fg]overlay=0:0:format=auto';
+  if(directives.overlays){
+    const r=preset.overlayRegion,ox=Math.round(r.x*sourceWidth),oy=Math.round(r.y*sourceHeight),ow=Math.max(2,Math.round(r.w*sourceWidth/2)*2),oh=Math.max(2,Math.round(r.h*sourceHeight/2)*2);
+    const layerW=W-preset.safe.left-preset.safe.right,layerH=Math.max(2,Math.round((oh/ow)*layerW/2)*2),layerY=Math.max(preset.safe.top,H-preset.safe.bottom-layerH);
+    filters.push(`[0:v]crop=${ow}:${oh}:${Math.min(ox,sourceWidth-ow)}:${Math.min(oy,sourceHeight-oh)},scale=${layerW}:${layerH}:force_original_aspect_ratio=decrease:flags=lanczos[overlaycopy]`);
+    filters.push(base+'[base];[base][overlaycopy]overlay=(W-w)/2:'+layerY+':format=auto[outv]');
+    return {filter:filters.join(';'),crop:{x,y,w:cropW,h:cropH},focus,zoom,overlay:{x:Math.min(ox,sourceWidth-ow),y:Math.min(oy,sourceHeight-oh),w:ow,h:oh,outputY:layerY}};
+  }
+  filters.push(base+'[outv]');
+  return {filter:filters.join(';'),crop:{x,y,w:cropW,h:cropH},focus,zoom,overlay:null};
 }
 
 export async function validateOutput({outputPath,expectedDuration,preset=PROFESSIONAL_SHORTS_PRESET,ffprobe='ffprobe'}){
