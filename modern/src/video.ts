@@ -232,12 +232,11 @@ export function renderVideo(el: HTMLElement) {
   batchFolder.onchange=()=>localStorage.setItem('aethex.shorts.driveFolder',batchFolder.value.trim());
   batchRun.onclick=async()=>{
     const timestamps=batchTimes.value.trim();if(!timestamps){batchStatus.textContent='Paste one or more timestamp ranges first.';return}
-    let renderedCount=0;batchRun.disabled=true;batchStatus.textContent='Finding latest completed StreamYard download…';
+    let renderedCount=0;batchRun.disabled=true;batchStatus.textContent='Downloading latest StreamYard cloud recording…';
     try{
-      const local=await localBridge('/browser/downloads');
-      const files=(Array.isArray(local.downloads)?local.downloads:[]).filter((x:any)=>x.complete&&/\.(?:mp4|mov|m4v|webm|mkv)$/i.test(String(x.name||'')));
-      if(!files.length)throw new Error('No completed video download found. Open StreamYard in the paired browser and download the recording first.');
-      const source=files[0];batchStatus.textContent='Using '+source.name+'. Queuing layered 9:16 render…';
+      const sy=await localBridge('/workflow/streamyard/download-latest',{method:'POST',body:'{}'});
+      const source=sy.download;if(!source?.name)throw new Error('StreamYard download finished without a usable video filename.');
+      batchStatus.textContent='Downloaded '+source.name+'. Queuing layered 9:16 render…';
       const created=await renderJob('/api/render/jobs',{method:'POST',body:JSON.stringify({kind:'video',payload:{workflow:'streamyard-shorts-layered-v1',sourceName:source.name,timestamps,prefix:batchPrefix.value.trim()||'short'}})});
       const id=created.job?.id;if(!id)throw new Error('Render queue returned no job id.');
       batchStatus.textContent='Queued '+id+'. Waiting for Local Companion…';
