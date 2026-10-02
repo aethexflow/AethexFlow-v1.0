@@ -168,6 +168,13 @@ function navigate(v: ViewName, push = false) {
   updateSeo(v);
   $('#sidebar')?.classList.remove('open');
   if (push) go(v);
+  if(v==='chat'){
+    const requested=new URLSearchParams(location.search).get('workflow');
+    if(requested===VIDEO_EDIT_WORKFLOW){
+      const u=new URL(location.href);u.searchParams.delete('workflow');history.replaceState({},'',u.pathname+u.search+u.hash);
+      startVideoEditWorkflowChat(false);return;
+    }
+  }
 
   if (v === 'dashboard') renderDashboard();
   if (v === 'my-workspace') void renderPrivateWorkspace($('#view-my-workspace')!);
@@ -187,6 +194,8 @@ function navigate(v: ViewName, push = false) {
 
 function bindNav() {
   document.addEventListener('click', e => {
+    const wf=(e.target as HTMLElement).closest<HTMLElement>('[data-chat-workflow]');
+    if(wf?.dataset.chatWorkflow===VIDEO_EDIT_WORKFLOW){e.preventDefault();startVideoEditWorkflowChat(true);return;}
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
     if (el?.dataset.view) navigate(el.dataset.view as ViewName, true);
     const qp = (e.target as HTMLElement).closest<HTMLElement>('[data-prompt]');
