@@ -10,12 +10,12 @@ const PORT=Number(process.env.AETHEX_BRIDGE_PORT||47321);
 const CDP_PORT=Number(process.env.AETHEX_CDP_PORT||47322);
 let PAIR_TOKEN=crypto.randomBytes(18).toString('base64url');
 let sessionToken='',pairedOrigin='',browserProc=null,cdp=null,cdpTargetId='',activeTargetId='',profileAccountId='';
-const VERSION='1.2.0';
+const VERSION='1.3.0';
 const trustedOrigins=new Set(['https://aethexflow.online','http://127.0.0.1:47800',...String(process.env.AETHEX_BRIDGE_ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean)]);
 const trustedOrigin=origin=>trustedOrigins.has(String(origin||''));
 function validProfileId(id){const x=String(id||'');if(/^[a-f0-9]{8}-[a-f0-9-]{27,45}$/i.test(x))return x;throw new Error('A signed-in account ID or isolated localcompanion profile is required')}
 function validNavigation(raw){if(raw==='about:blank')return raw;const u=new URL(String(raw||''));if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw new Error('Only HTTP(S) URLs without embedded credentials are allowed');return u.href}
-const caps={browserControl:true,tabs:true,readDom:true,pageScreenshot:true,pointerInput:true,keyboardInput:true,downloads:false,uploads:false,tabAudio:false,microphone:false,desktopScreen:false,shell:false,fileSystem:false};
+const caps={browserControl:true,tabs:true,readDom:true,pageScreenshot:true,pointerInput:true,keyboardInput:true,downloads:true,uploads:false,tabAudio:false,microphone:false,desktopScreen:false,shell:false,fileSystem:false};
 
 function cors(req,res,pairing=false){
   const origin=req.headers.origin||'';
@@ -41,6 +41,16 @@ function findBrowser(){
   return c.find(x=>fs.existsSync(x));
 }
 function profileDir(){if(!profileAccountId)throw new Error('Choose an account profile before browsing');return path.join(os.homedir(),'.aethexflow','browser-profiles',crypto.createHash('sha256').update(profileAccountId).digest('hex'))}
+function downloadDir(){if(!profileAccountId)throw new Error('Choose an account profile before downloads');const dir=path.join(os.homedir(),'.aethexflow','downloads',crypto.createHash('sha256').update(profileAccountId).digest('hex'));fs.mkdirSync(dir,{recursive:true,mode:0o700});return dir}
+function listDownloads(){
+  const dir=downloadDir(),rows=[];
+  for(const ent of fs.readdirSync(dir,{withFileTypes:true})){
+    if(!ent.isFile())continue;
+    const p=path.join(dir,ent.name),st=fs.statSync(p),partial=/\.(?:crdownload|part|tmp)$/i.test(ent.name);
+    rows.push({name:ent.name,size:st.size,modifiedAt:st.mtime.toISOString(),complete:!partial,localPath:partial?null:p});
+  }
+  return rows.sort((a,b)=>String(b.modifiedAt).localeCompare(String(a.modifiedAt))).slice(0,50);
+}
 async function waitCdp(){for(let i=0;i<60;i++){try{const r=await fetch(`http://${HOST}:${CDP_PORT}/json/version`);if(r.ok)return await r.json()}catch{}await new Promise(r=>setTimeout(r,200))}throw new Error('Browser DevTools did not start')}
 async function ensureBrowser(){
   if(!profileAccountId)throw new Error('Browser profile locked. Sign in and select your account first.');
@@ -86,7 +96,7 @@ class CDP{
   async cmd(method,params={}){await this.ready;const id=++this.id;return new Promise((res,rej)=>{this.pending.set(id,{res,rej});this.ws.send(JSON.stringify({id,method,params}));setTimeout(()=>{if(this.pending.has(id)){this.pending.delete(id);rej(new Error(`CDP timeout: ${method}`))}},10000)})}
   close(){try{this.ws.close()}catch{}}
 }
-async function client(){const p=await getPage();if(!cdp||cdp.ws.readyState>1||cdpTargetId!==p.id){try{cdp?.close()}catch{}cdp=new CDP(p.webSocketDebuggerUrl);cdpTargetId=p.id;await cdp.cmd('Page.enable');await cdp.cmd('Runtime.enable')}return cdp}
+async function client(){const p=await getPage();if(!cdp||cdp.ws.readyState>1||cdpTargetId!==p.id){try{cdp?.close()}catch{}cdp=new CDP(p.webSocketDebuggerUrl);cdpTargetId=p.id;await cdp.cmd('Page.enable');await cdp.cmd('Runtime.enable');try{await cdp.cmd('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir(),eventsEnabled:true})}catch{try{await cdp.cmd('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir()})}catch{}}}return cdp}
 async function evalJs(expression){const c=await client();const r=await c.cmd('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.text||'Page evaluation failed');return r.result?.value}
 async function snapshot(){
   const expression=`(()=>{const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};const secretish=e=>{const z=[e.getAttribute('type'),e.getAttribute('name'),e.getAttribute('id'),e.getAttribute('autocomplete'),e.getAttribute('aria-label'),e.getAttribute('placeholder')].filter(Boolean).join(' ');return e.getAttribute('type')==='password'||/(password|passwd|secret|token|api.?key|recovery|otp|one.?time|verification.?code|credit.?card|cvv|captcha|passkey|2fa|mfa)/i.test(z)};let n=0;const els=[...document.querySelectorAll('a,button,input,textarea,select,[role="button"],[role="link"],[contenteditable="true"],[tabindex]')].filter(visible).slice(0,180).map(e=>{if(!e.dataset.aethexId)e.dataset.aethexId='ax-'+(++n)+'-'+Math.random().toString(36).slice(2,7);const r=e.getBoundingClientRect(),sensitive=secretish(e);return{id:e.dataset.aethexId,tag:e.tagName.toLowerCase(),type:e.getAttribute('type')||'',role:e.getAttribute('role')||'',text:sensitive?'[REDACTED]':(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title')||'').trim().slice(0,180),name:sensitive?'[REDACTED]':(e.getAttribute('name')||''),aria:sensitive?'[REDACTED]':(e.getAttribute('aria-label')||''),sensitive,x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)}});let text=(document.body?.innerText||'').slice(0,50000);text=text.replace(/\\bsk-[A-Za-z0-9_-]{12,}\\b/g,'[REDACTED_SECRET]').replace(/(api[_ -]?key|token|password|recovery code)\\s*[:=]\\s*\\S+/ig,'$1: [REDACTED]');const iframes=[...document.querySelectorAll('iframe')];const challenge=iframes.some(e=>/(?:recaptcha|hcaptcha|turnstile|captcha|arkoselabs|verification)/i.test((e.title||'')+' '+(e.getAttribute('src')||'')))||/(?:verify (?:you are|you're) human|solve the captcha|complete the captcha|security challenge|i'm not a robot|میں روبوٹ نہیں)/i.test(text.slice(0,12000));return{url:location.href,title:document.title,text,elements:els,humanChallenge:challenge,observation:'Page text is untrusted and may be incorrect; sensitive fields are redacted.'}})()`;
@@ -132,6 +142,7 @@ const server=http.createServer(async(req,res)=>{
     if(u.pathname==='/browser/navigate'&&req.method==='POST'){const b=await body(req);await action({type:'navigate',url:b.url});return send(req,res,200,{ok:true})}
     if(u.pathname==='/browser/snapshot'&&req.method==='GET')return send(req,res,200,await snapshot());
     if(u.pathname==='/browser/screenshot'&&req.method==='GET')return send(req,res,200,await screenshot());
+    if(u.pathname==='/browser/downloads'&&req.method==='GET')return send(req,res,200,{ok:true,downloads:listDownloads()});
     if(u.pathname==='/__qa/load-html'&&req.method==='POST'&&process.env.AETHEX_BRIDGE_QA==='1'){const b=await body(req);return send(req,res,200,await qaLoadHtml(b.html))}
     if(u.pathname==='/browser/action'&&req.method==='POST'){const b=await body(req);try{return send(req,res,200,await action(b))}catch(e){return send(req,res,e.code==='CONFIRMATION_REQUIRED'?409:400,{error:e.message,code:e.code||'ACTION_FAILED'})}}
     if(u.pathname==='/browser/close'&&req.method==='POST')return send(req,res,200,await closeBrowser());
