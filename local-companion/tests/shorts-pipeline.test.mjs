@@ -33,3 +33,13 @@ test('builds true 1080x1920 layered composition with source-aware crop',()=>{
   assert.ok(right.crop.x>center.crop.x);
   assert.ok(right.crop.h<center.crop.h);
 });
+
+
+test('copies requested CTA/phone region as an independent layer without forcing it on every source',()=>{
+  const normal=buildLayeredFilter({sourceWidth:1920,sourceHeight:1080,preset:PROFESSIONAL_SHORTS_PRESET,directives:{focus:'right',zoom:1.1,overlays:false}});
+  const layered=buildLayeredFilter({sourceWidth:1920,sourceHeight:1080,preset:PROFESSIONAL_SHORTS_PRESET,directives:{focus:'right',zoom:1.1,overlays:true}});
+  assert.equal(normal.overlay,null);
+  assert.ok(layered.overlay);
+  assert.match(layered.filter,/\[overlaycopy\]/);
+  assert.match(layered.filter,/\[base\]\[overlaycopy\]overlay=/);
+});
