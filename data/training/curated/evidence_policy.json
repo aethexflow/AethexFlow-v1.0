@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Prevent roadmap, target and configuration data from being presented as verified production facts.",
+  "classifications": {
+    "verified_live": "Observed from production deployment, runtime probe, database or hosting state.",
+    "verified_source": "Implemented in current source but not necessarily exercised successfully in production.",
+    "configured_not_runtime_verified": "Credentials/configuration or adapter exists; successful upstream execution is not proven.",
+    "target": "Roadmap, pricing target, performance target, architecture intent or future state.",
+    "deprecated_or_historical": "Old package, handover, draft or legacy design that must not override current production evidence."
+  },
+  "mandatory_rules": [
+    "Prefer verified_live over all other classifications.",
+    "Never turn target values such as uptime, margins, accuracy, client-compute percentages or compliance into public facts without evidence.",
+    "Never treat configured provider credentials as proof that inference, quota or billing works.",
+    "Never ingest real secrets, tokens, customer data or private credentials into training datasets.",
+    "When sources conflict, prefer current production deployment and current repository head, then log the conflict for review."
+  ]
+}
