@@ -583,7 +583,7 @@ function bindChat() {
             if(f.size>2_000_000)throw new Error('Text/data files must be under 2 MB in this web build.');
             a.text=(await f.text()).slice(0,240000);
           } else if (/\.(pdf|doc|docx|rtf|odt|ppt|pptx|xls|xlsx)$/i.test(f.name)) {
-            if(f.size>2_500_000)throw new Error('Documents must be under 2.5 MB in this Netlify build.');
+            if(f.size>2_500_000)throw new Error('Documents must be under 2.5 MB in the current web workspace.');
             a.data=await readData(f);
           } else throw new Error('Supported: images, PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, TXT, MD, CSV/TSV, JSON, HTML and XML.');
           state.attachments.push(a);renderAttachments();toastRoute(`${a.name} attached.`);
