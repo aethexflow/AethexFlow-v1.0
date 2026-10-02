@@ -284,6 +284,29 @@ function apiOriginAllowed(request,front){
   if(!['GET','HEAD','OPTIONS'].includes(request.method)&&origin&&origin!==front.origin)return false;
   if(site==='cross-site')return false;return true;
 }
+async function ownerContext(req,env){
+  const a=await requireSession(req);if(a.error)return a;
+  const configured=String(env.AETHEX_OWNER_EMAIL||'').trim().toLowerCase();
+  if(!configured)return {...a,error:json(503,{ok:false,code:'OWNER_IDENTITY_NOT_CONFIGURED',error:'Owner access is not configured. Set AETHEX_OWNER_EMAIL in the Cloudflare project to the email used for the owner AethexFlow account.'})};
+  if(String(a.session.user.email||'').trim().toLowerCase()!==configured)return {...a,error:json(403,{ok:false,code:'OWNER_ACCESS_DENIED',error:'This signed-in account is not the configured AethexFlow owner.'})};
+  return a;
+}
+async function ownerAccess(req,env){
+  const ctx=await ownerContext(req,env);if(ctx.error)return ctx.error;
+  return json(200,{ok:true,authorized:true,account:publicAccount(ctx.session.user),boundary:'cloudflare-owner-allowlist'});
+}
+async function ownerOverview(req,env){
+  const ctx=await ownerContext(req,env);if(ctx.error)return ctx.error;const s=ctx.session;
+  const queries=[
+    ['workspaces','aethex_workspaces?select=id&owner_id=eq.'+encodeURIComponent(s.user.id)],
+    ['projects','aethex_projects?select=id&user_id=eq.'+encodeURIComponent(s.user.id)],
+    ['automations','aethex_automation_jobs?select=id&user_id=eq.'+encodeURIComponent(s.user.id)],
+    ['library','aethex_library_items?select=id&user_id=eq.'+encodeURIComponent(s.user.id)]
+  ];
+  const counts={};for(const [k,path] of queries){const r=await rest(path,s.access,{headers:{prefer:'count=exact'}});const rows=r.ok?await r.json():[];counts[k]=Array.isArray(rows)?rows.length:0}
+  return json(200,{ok:true,account:publicAccount(s.user),counts,services:{cloudflare:true,supabase:true,workersAI:Boolean(env.AI)},limits:{ownerSecrets:'managed in Cloudflare project settings',globalTenantData:'not exposed through the browser owner console'}});
+}
+
 async function handleApi(request,env,front){
   const p=front.pathname;
   if(!apiOriginAllowed(request,front))return json(403,{ok:false,code:'CROSS_ORIGIN_BLOCKED'});
@@ -292,6 +315,8 @@ async function handleApi(request,env,front){
   if(p==='/api/config'||p==='/api/ai-health')return json(200,{ok:true,provider:'cloudflare-workers-ai',configured:Boolean(env.AI),database:'supabase'});
   if(p==='/api/account-auth')return accountAuth(request,front);
   if(p==='/api/account-plan'){const s=await session(request);let r=json(200,{ok:true,authenticated:Boolean(s.user),account:s.user?publicAccount(s.user):null,plan:s.user?'free':'guest',entitlementVerified:false,googleLoginConfigured:false});if(s.fresh)r=withExtraHeaders(r,authCookieHeaders(s.fresh));return r;}
+  if(p==='/api/owner/access')return ownerAccess(request,env);
+  if(p==='/api/owner/overview')return ownerOverview(request,env);
   if(p==='/api/ai')return ai(request,env);
   if(p==='/api/library')return library(request);
   if(p==='/api/image')return imageApi(request,env);
