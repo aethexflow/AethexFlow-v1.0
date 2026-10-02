@@ -1,0 +1,11 @@
+import {readFileSync,existsSync} from 'node:fs';
+const fail=msg=>{throw new Error(`Cloudflare QA failed: ${msg}`)};
+const source='cloudflare/pages-worker.mjs';
+if(!existsSync(source))fail('worker source missing');
+const worker=readFileSync(source,'utf8');
+const routes=['/api/health','/api/public-config','/api/account-auth','/api/ai','/api/image','/api/tools/registry','/api/tools/run','/api/team/members','/api/team/tools','/api/team/feed','/api/automation/jobs','/api/library','/api/owner/access'];
+for(const route of routes)if(!worker.includes(route))fail(`required route missing: ${route}`);
+for(const forbidden of ['AETHEX_NETLIFY_API_ORIGIN','netlify.app','No Cloudflare API adapter is registered'])if(worker.includes(forbidden))fail(`retired adapter reference found: ${forbidden}`);
+const publicKey=(worker.match(/sb_publishable_[A-Za-z0-9_-]+/)||[])[0];if(!publicKey)fail('Supabase publishable key not configured');
+if(/service_role|SUPABASE_SERVICE_ROLE|secret_key/i.test(worker))fail('server secret pattern found in Cloudflare worker');
+console.log(`Cloudflare QA PASS: ${routes.length} required API routes present, retired proxy references absent, no service-role key pattern.`);
