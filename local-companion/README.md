@@ -22,3 +22,7 @@ Run `npm test` for local tests. Voice and owner's Windows Ollama/Chromium integr
 - Direct local video Shorts rendering accepts a full local media path + timestamps and writes verified outputs under `~/AethexFlow/outputs`.
 
 These features improve local usefulness; they do not fine-tune the Qwen foundation weights.
+
+### Model selector
+
+The local UI lists Ollama models already installed on the machine. `aethexflow-mini` remains the default, but the operator can select a stronger installed model for better reasoning; the same server-side Aethex operating policy is still supplied. Model capability depends on the selected model and hardware and is not claimed as fine-tuning.
