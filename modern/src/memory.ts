@@ -10,15 +10,13 @@ const esc=(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 const validKind=['preference','fact','project','lesson','procedure','summary','policy'];
 
 export async function renderMemory(root:HTMLElement,ownerMode=false):Promise<void>{
- if(!ownerMode){root.innerHTML='<section class="panel"><h1>Memory · on this device</h1><p>Your personal tasks and workflow memory stay in your local encrypted My Workspace. AethexFlow does not upload them to its server. Your account password reset cannot recover a lost vault passphrase; export an encrypted backup.</p><p>Normal chats and Library are local and account-separated, but not yet encrypted at rest. Avoid sharing this browser profile with another OS user.</p><p><a href="/my-workspace">Open My Workspace</a></p></section>';return;}
-
- root.innerHTML='<section class="content-head"><span class="eyebrow">PRIVATE ONLINE MEMORY</span><h1>Memory</h1><p>Checking private database and session…</p></section>';
+ root.innerHTML='<section class="content-head"><span class="eyebrow">PRIVATE MEMORY</span><h1>Memory</h1><p>Checking your Supabase session and private RLS records…</p></section>';
  try{
   const d=await api.get('/api/memory?action=list');
   const items:MemoryItem[]=d.items||[];
-  const current=ownerMode?'core':'user';
-  if(d.scope!==current)throw new Error(`This session is ${d.scope}; reopen in the correct workspace.`);
-  root.innerHTML=`<section class="content-head"><span class="eyebrow">${ownerMode?'OWNER · CORE TRAINING':'YOUR PRIVATE ONLINE MEMORY'}</span><h1>${ownerMode?'Verified knowledge vault':'My Memory'}</h1><p>${ownerMode?'New knowledge stays Candidate until you approve it. Only public-ai Trusted core records reach public chat.':'Your memories live in the private online database, not localStorage. Explicit preferences can be active; factual claims await review.'}</p></section>
+  const current='user';
+  if(d.scope!==current)throw new Error(`This session is ${d.scope}; expected a user-scoped Supabase session.`);
+  root.innerHTML=`<section class="content-head"><span class="eyebrow">${ownerMode?'OWNER · PRIVATE MEMORY':'YOUR PRIVATE MEMORY'}</span><h1>${ownerMode?'Owner Memory':'My Memory'}</h1><p>${ownerMode?'Owner memory is stored in your allowlisted account scope.':'Your memories are stored in Supabase under your signed-in account and protected by row-level security.'}</p></section>
     <div class="two-col owner-training memory-workspace">
       <section class="panel" aria-label="Memory editor">
         <h2 id="memoryFormTitle">Teach a new memory</h2>
@@ -98,5 +96,5 @@ export async function renderMemory(root:HTMLElement,ownerMode=false):Promise<voi
     catch(e){status().textContent=e instanceof Error?e.message:String(e)}
   };
   refreshList();
- }catch(e){root.innerHTML=`<section class="panel"><h2>Private online memory unavailable</h2><p>${esc(e instanceof Error?e.message:String(e))}</p><p>Memory is never silently saved to this browser. Sign in, or configure the private Supabase database and Netlify server secrets.</p></section>`}
+ }catch(e){root.innerHTML=`<section class="panel"><h2>Private online memory unavailable</h2><p>${esc(e instanceof Error?e.message:String(e))}</p><p>Memory is never silently saved to this browser. Sign in to use your private Supabase memory. If it is unavailable, check the Cloudflare workspace status.</p></section>`}
 }
