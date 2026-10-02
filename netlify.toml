@@ -193,6 +193,10 @@
   to = "/.netlify/functions/connector-action"
   status = 200
 [[redirects]]
+  from = "/api/connectors/approval"
+  to = "/.netlify/functions/connector-approval"
+  status = 200
+[[redirects]]
   from = "/api/tools/registry"
   to = "/.netlify/functions/tools-registry"
   status = 200
