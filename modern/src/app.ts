@@ -1001,10 +1001,10 @@ function bindExternalContext() {
 }
 
 function bridgeBase() { return 'http://127.0.0.1:47321'; }
-async function bridgeReq(path: string, options: RequestInit = {}) {
+async function bridgeReq(path: string, options: RequestInit = {}, timeoutMs = 7000) {
   const headers: any = { 'content-type': 'application/json', ...(options.headers || {}) }, sess = sessionStorage.getItem('aethex.bridge.session') || '';
   if (sess) headers['X-Aethex-Session'] = sess;
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), Math.max(3000, timeoutMs));
   try { const r = await fetch(bridgeBase() + path, { ...options, headers, signal: ctl.signal }); let d: any = {}; try { d = await r.json(); } catch { } if (!r.ok) throw new Error(d.error || `Bridge HTTP ${r.status}`); return d; }
   finally { clearTimeout(t); }
 }
