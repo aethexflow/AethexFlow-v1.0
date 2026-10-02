@@ -96,5 +96,5 @@ export async function renderMemory(root:HTMLElement,ownerMode=false):Promise<voi
     catch(e){status().textContent=e instanceof Error?e.message:String(e)}
   };
   refreshList();
- }catch(e){root.innerHTML=`<section class="panel"><h2>Private online memory unavailable</h2><p>${esc(e instanceof Error?e.message:String(e))}</p><p>Memory is never silently saved to this browser. Sign in, or configure the private Supabase database and Netlify server secrets.</p></section>`}
+ }catch(e){root.innerHTML=`<section class="panel"><h2>Private online memory unavailable</h2><p>${esc(e instanceof Error?e.message:String(e))}</p><p>Memory is never silently saved to this browser. Sign in to use your private Supabase memory. If it is unavailable, check the Cloudflare workspace status.</p></section>`}
 }
