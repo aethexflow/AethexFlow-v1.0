@@ -7,7 +7,7 @@ const COOKIE_PREFIX = 'aethex_conn_';
 const STATE_COOKIE = 'aethex_oauth_state';
 
 const PROVIDER_META = {
-  'google-drive': { label:'Google Drive', kind:'storage', writeActions:['upload_text'], riskyActions:['upload_text'] },
+  'google-drive': { label:'Google Drive', kind:'storage', writeActions:['upload_text','begin_video_upload'], riskyActions:['upload_text','begin_video_upload'] },
   gmail: { label:'Gmail', kind:'email', writeActions:['draft_email','send_email'], riskyActions:['send_email','draft_email'] },
   dropbox: { label:'Dropbox', kind:'storage', writeActions:['upload_text'], riskyActions:['upload_text'] },
   github: { label:'GitHub', kind:'code', writeActions:['write_file'], riskyActions:['write_file'] },
