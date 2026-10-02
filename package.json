@@ -12,9 +12,10 @@
     "local:companion:test": "cd local-companion && npm test",
     "build:cloudflare": "npm run build && node scripts/build-cloudflare.mjs",
     "verify:production": "node scripts/verify-production.mjs",
-    "test": "npm run check && npm run build && npm run verify:production && npm run qa:functions",
+    "test": "npm run check && npm run build:cloudflare && npm run verify:production && npm run qa:cloudflare",
     "qa:functions": "node scripts/qa-functions.mjs",
-    "qa:netlify-clean": "node scripts/qa-netlify-clean.mjs"
+    "dev:cloudflare": "npm run build:cloudflare && npx wrangler pages dev dist",
+    "qa:cloudflare": "node scripts/qa-cloudflare.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "11.1.0"
