@@ -10,3 +10,19 @@ Run `npm test` for local tests. Voice and owner's Windows Ollama/Chromium integr
 
 ## Research library update
 27 AhleSunnatPak paper title records are bundled, searchable in local UI and APIs. Downloaded PDFs are NOT in release. Run `../RUN-RESEARCH-SYNC.bat` to try owner-local site download + page extraction; see `../README-RESEARCH-LIBRARY.md`. This does not fine-tune model weights.
+
+## Local essentials
+
+- Start on Windows with `START-AETHEXFLOW-LOCAL.bat` (Node.js 22+, FFmpeg and FFprobe required for video).
+- Local AI chat uses `aethexflow-mini` in Ollama when installed.
+- Conversation context is browser-session local and limited to recent turns; it is not written to the server data directory.
+- Deterministic calculator and device-local date/time are handled without asking the language model to guess.
+- TXT/MD documents remain local reference material.
+- Owner-authored instructions are saved as candidates and become reusable skills only after explicit approval.
+- Direct local video Shorts rendering accepts a full local media path + timestamps and writes verified outputs under `~/AethexFlow/outputs`.
+
+These features improve local usefulness; they do not fine-tune the Qwen foundation weights.
+
+### Model selector
+
+The local UI lists Ollama models already installed on the machine. `aethexflow-mini` remains the default, but the operator can select a stronger installed model for better reasoning; the same server-side Aethex operating policy is still supplied. Model capability depends on the selected model and hardware and is not claimed as fine-tuning.

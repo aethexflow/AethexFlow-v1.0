@@ -5,6 +5,11 @@ const shortcuts={youtube:'https://www.youtube.com',google:'https://www.google.co
 const safeUrl=(raw)=>{if(raw==='about:blank')return raw;let u;try{u=new URL(raw)}catch{return null}if(!['https:','http:'].includes(u.protocol)||u.username||u.password)return null;if([...u.searchParams.keys()].some(k=>/(?:password|passwd|token|api.?key|secret|session|otp|auth|code|cookie|key)/i.test(k)))return null;const h=u.hostname.toLowerCase().replace(/\.$/,'');if(!h||h==='localhost'||h.endsWith('.localhost')||h.endsWith('.local')||h.endsWith('.internal')||h==='0.0.0.0'||h==='[::1]'||/^127\.|^10\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^224\.|^255\./.test(h)||/^\d+\.\d+\.\d+\.\d+$/.test(h)||h.includes(':'))return null;return u.href;};
 export function interpret(raw){const text=String(raw||'').normalize('NFKC').trim().slice(0,3000),s=text.toLowerCase();const classification=predict(text);const result=(type,args={},note='')=>({kind:'command',type,args,note,classification});if(!text)return{kind:'help',message:'Aap kya karwana chahte hain?',classification};
 if(/^(stop|cancel|ruk jao|بس کرو|رک جاؤ|توقف)$/i.test(s))return result('stop');
+const calcPrefix=text.match(/^(?:calculate|calc|hisab|hisaab|calculate karo|hisab karo|حساب|احسب)\s+(.+)$/i);
+const calcBare=(/^[\s\d.+\-*/^()%]+$/.test(text)&&/[\d)]\s*[-+*/^%]\s*[\d(]/.test(text))||/^\s*\d+(?:\.\d+)?\s*%\s*(?:of|ka)\s*\d+(?:\.\d+)?\s*$/i.test(text);
+if(calcPrefix||calcBare)return result('calculate',{expression:(calcPrefix?.[1]||text).trim()});
+if(/^(?:what(?:'s| is)?\s+)?(?:the\s+)?(?:time|date|day)(?:\s+now|\s+today)?\??$|^(?:time|date|day)\s+(?:btao|batao|bta do)|وقت|تاریخ|آج کون سا دن/i.test(s))return result('local_time');
+
 const sitePlan=siteSearch(text);if(sitePlan)return {...sitePlan,classification};
 if(/^(?:go\s*)?back\b|\bpich(?:la|he)\s*page\b|واپس|پیچھے|ارجع للخلف/.test(s))return result('back');
 if(/^(?:go\s*)?forward\b|\bagay\s*jao\b|آگے|تقدم للأمام/.test(s))return result('forward');

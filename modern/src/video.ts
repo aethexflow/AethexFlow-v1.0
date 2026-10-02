@@ -13,6 +13,24 @@ async function postVideo(body: Record<string, unknown>) {
   } finally { clearTimeout(timer); }
 }
 
+
+async function localBridge(path:string, options:RequestInit={}, timeoutMs=8000){
+  const sess=sessionStorage.getItem('aethex.bridge.session')||'';
+  if(!sess)throw new Error('Pair the Aethex Local Browser Bridge first.');
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),Math.max(3000,timeoutMs));
+  try{
+    const r=await fetch('http://127.0.0.1:47321'+path,{...options,headers:{'content-type':'application/json','X-Aethex-Session':sess,...(options.headers||{})},signal:ctl.signal});
+    const text=await r.text();let d:any={};try{d=text?JSON.parse(text):{}}catch{d={text}};
+    if(!r.ok)throw new Error(d.error||('Local bridge request failed ('+r.status+')'));return d;
+  }finally{clearTimeout(timer)}
+}
+async function renderJob(path:string, init:RequestInit={}){
+  const r=await fetch(path,{credentials:'same-origin',...init,headers:{'content-type':'application/json',...(init.headers||{})}});
+  const text=await r.text();let d:any={};try{d=text?JSON.parse(text):{}}catch{d={text}};if(!r.ok)throw new Error(d.error||('Render job request failed ('+r.status+')'));return d;
+}
+function sleep(ms:number){return new Promise(r=>setTimeout(r,ms))}
+function esc(value:string){const map:Record<string,string>={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};return String(value).replace(/[&<>"']/g,ch=>map[ch]||ch)}
+
 let sourceUrl = '';
 let logoUrl = '';
 let dubAudioUrl = '';
@@ -86,12 +104,13 @@ export function applyVideoMode(mode:string){
  const ratio=el.querySelector<HTMLSelectElement>('#veRatio'),fit=el.querySelector<HTMLSelectElement>('#veFit');
  if(shorts&&ratio&&fit){ratio.value='9:16';fit.value='cover';ratio.dispatchEvent(new Event('input'));}
  if(shorts){const video=el.querySelector<HTMLVideoElement>('#veVideo'),start=el.querySelector<HTMLInputElement>('#veStart'),end=el.querySelector<HTMLInputElement>('#veEnd');if(video&&video.duration&&start&&end){start.value='0';end.value=String(Math.min(59,video.duration));}}
+ const batch=el.querySelector<HTMLElement>('#veBatchShorts');if(batch)batch.hidden=!shorts;
  for(const button of el.querySelectorAll<HTMLButtonElement>('[data-video-mode]'))button.setAttribute('aria-pressed',String(button.dataset.videoMode===el.dataset.videoMode));
  el.querySelector<HTMLElement>('#veModeHint')!.textContent=shorts?'Shorts Creator: 9:16, crop-to-fill and up to 3-minute local clips; choose timestamps and export WebM. Automated highlight detection is not included.':dubbing?'Dubbing Studio: load a video and your own time-aligned translated audio. Choose dubbed track or mix. Neural transcription/translation/voice synthesis needs a separately configured server.':'Core local Video Studio: trim, resize, title/logo and export.';
 }
 
 export function renderVideo(el: HTMLElement) {
-  el.innerHTML = `<div class="content-head"><span class="eyebrow">AETHEX VIDEO STUDIO</span><h1>Local-first video editor</h1><p>Trim, resize, overlay and export in the browser. No upload is required for the core editor.</p></div><nav class="row wrap" aria-label="Video workflows"><button type="button" class="ghost" data-video-mode="edit" aria-pressed="true">Video Editor</button><button type="button" class="ghost" data-video-mode="shorts" aria-pressed="false">Shorts Creator</button><button type="button" class="ghost" data-video-mode="dubbing" aria-pressed="false">Dubbing Studio</button></nav><p class="status" id="veModeHint">Choose an existing local editor workflow.</p><div class="studio-grid video-studio"><section class="panel"><label class="drop-zone" id="veDrop"><b>Choose video</b><span>MP4/WebM/MOV supported when your browser can decode it</span><input id="veFile" type="file" accept="video/*" hidden></label><video id="veVideo" controls playsinline></video><div class="form-grid"><label>Start (sec)<input id="veStart" type="number" min="0" step="0.1" value="0"></label><label>End (sec)<input id="veEnd" type="number" min="0" step="0.1" value="0"></label><label>Aspect<select id="veRatio"><option value="source">Source</option><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select></label><label>Fit<select id="veFit"><option value="contain">Fit</option><option value="cover">Crop to fill</option></select></label><label>Volume<input id="veVolume" type="range" min="0" max="1" step="0.05" value="1"></label><label>Text position<select id="veTextPos"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label></div><label class="field"><span>Text overlay</span><input id="veText" placeholder="Optional title / caption"></label><label class="field"><span>Logo overlay</span><input id="veLogo" type="file" accept="image/*"></label><section class="panel" aria-label="Dubbing track"><h3>Dubbing audio track</h3><p class="status">Use audio you own/are permitted to use, aligned to the original video timeline. No microphone, third-party transcription or cloud upload is performed by this local workflow.</p><label class="field">Translated/dubbed audio (optional)<input id="veDubFile" type="file" accept="audio/*"></label><label class="field">Export audio track<select id="veAudioMode"><option value="original">Original audio</option><option value="dubbed">Dubbed audio only</option><option value="mix">Dubbed + quiet original (25%)</option></select></label><div class="status" id="veDubStatus">Select an audio file to enable dubbed export.</div></section><button class="primary" id="veExport">Export locally</button><details class="advanced video-server-beta"><summary>Small-clip MP4 export (beta)</summary><p class="status">Optional server route for very small clips only. Keep the source under 4 MB; larger videos should use Local Export.</p><button class="ghost" id="veServerExport" type="button">Export small clip as MP4</button></details><div class="status" id="veStatus">Local export uses browser media APIs and keeps the source on this device. Long clips export in roughly real time.</div><progress id="veProgress" max="100" value="0" hidden></progress></section><section class="preview-panel"><canvas id="veCanvas"></canvas><div class="status" id="veInfo">Load a video to preview the output frame.</div></section></div>`;
+  el.innerHTML = `<div class="content-head"><span class="eyebrow">AETHEX VIDEO STUDIO</span><h1>Local-first video editor</h1><p>Trim, resize, overlay and export in the browser. No upload is required for the core editor.</p></div><nav class="row wrap" aria-label="Video workflows"><button type="button" class="ghost" data-video-mode="edit" aria-pressed="true">Video Editor</button><button type="button" class="ghost" data-video-mode="shorts" aria-pressed="false">Shorts Creator</button><button type="button" class="ghost" data-video-mode="dubbing" aria-pressed="false">Dubbing Studio</button></nav><p class="status" id="veModeHint">Choose an existing local editor workflow.</p><div class="studio-grid video-studio"><section class="panel"><label class="drop-zone" id="veDrop"><b>Choose video</b><span>MP4/WebM/MOV supported when your browser can decode it</span><input id="veFile" type="file" accept="video/*" hidden></label><video id="veVideo" controls playsinline></video><div class="form-grid"><label>Start (sec)<input id="veStart" type="number" min="0" step="0.1" value="0"></label><label>End (sec)<input id="veEnd" type="number" min="0" step="0.1" value="0"></label><label>Aspect<select id="veRatio"><option value="source">Source</option><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select></label><label>Fit<select id="veFit"><option value="contain">Fit</option><option value="cover">Crop to fill</option></select></label><label>Volume<input id="veVolume" type="range" min="0" max="1" step="0.05" value="1"></label><label>Text position<select id="veTextPos"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label></div><label class="field"><span>Text overlay</span><input id="veText" placeholder="Optional title / caption"></label><label class="field"><span>Logo overlay</span><input id="veLogo" type="file" accept="image/*"></label><section class="panel" id="veBatchShorts" hidden><h3>Timestamp Batch Shorts</h3><p class="status">Paste all timestamp ranges at once. Choose any completed video downloaded through the paired Aethex browser. Aethex renders professional 1080×1920 MP4 Shorts locally with source-aware framing, high-quality encoding, audio normalization and output QA.</p><label class="field"><span>Source video</span><div class="row"><select id="veBatchSource"><option value="">Choose a downloaded video…</option></select><button class="ghost" id="veBatchRefresh" type="button">Refresh</button></div></label><label class="field"><span>Timestamps + optional clip changes</span><textarea id="veBatchTimestamps" rows="7" placeholder="00:12 - 00:36\nHook | 01:05 - 01:42 | focus right zoom 1.2\n02:10 - 02:44 | phone hide"></textarea></label><label class="field"><span>Output prefix</span><input id="veBatchPrefix" value="short"></label><label class="field"><span>Drive destination folder (one-time setup)</span><input id="veDriveFolder" placeholder="e.g. Client Shorts"></label><button class="primary" id="veBatchRun" type="button">Render & upload to Drive</button><div class="status" id="veBatchStatus">Local Companion + FFmpeg/FFprobe + connected Google Drive required. Source can come from any site downloaded through the paired browser.</div></section><section class="panel" aria-label="Dubbing track"><h3>Dubbing audio track</h3><p class="status">Use audio you own/are permitted to use, aligned to the original video timeline. No microphone, third-party transcription or cloud upload is performed by this local workflow.</p><label class="field">Translated/dubbed audio (optional)<input id="veDubFile" type="file" accept="audio/*"></label><label class="field">Export audio track<select id="veAudioMode"><option value="original">Original audio</option><option value="dubbed">Dubbed audio only</option><option value="mix">Dubbed + quiet original (25%)</option></select></label><div class="status" id="veDubStatus">Select an audio file to enable dubbed export.</div></section><button class="primary" id="veExport">Export locally</button><details class="advanced video-server-beta"><summary>Small-clip MP4 export (beta)</summary><p class="status">Optional server route for very small clips only. Keep the source under 4 MB; larger videos should use Local Export.</p><button class="ghost" id="veServerExport" type="button">Export small clip as MP4</button></details><div class="status" id="veStatus">Local export uses browser media APIs and keeps the source on this device. Long clips export in roughly real time.</div><progress id="veProgress" max="100" value="0" hidden></progress></section><section class="preview-panel"><canvas id="veCanvas"></canvas><div class="status" id="veInfo">Load a video to preview the output frame.</div></section></div>`;
 
   const file = el.querySelector<HTMLInputElement>('#veFile')!, video = el.querySelector<HTMLVideoElement>('#veVideo')!;
   const canvas = el.querySelector<HTMLCanvasElement>('#veCanvas')!, ctx = canvas.getContext('2d')!;
@@ -208,6 +227,46 @@ export function renderVideo(el: HTMLElement) {
     }
   };
 
+
+  const batchRun=el.querySelector<HTMLButtonElement>('#veBatchRun')!,batchTimes=el.querySelector<HTMLTextAreaElement>('#veBatchTimestamps')!,batchPrefix=el.querySelector<HTMLInputElement>('#veBatchPrefix')!,batchFolder=el.querySelector<HTMLInputElement>('#veDriveFolder')!,batchSource=el.querySelector<HTMLSelectElement>('#veBatchSource')!,batchRefresh=el.querySelector<HTMLButtonElement>('#veBatchRefresh')!,batchStatus=el.querySelector<HTMLElement>('#veBatchStatus')!;
+  batchFolder.value=localStorage.getItem('aethex.shorts.driveFolder')||'';
+  batchFolder.onchange=()=>localStorage.setItem('aethex.shorts.driveFolder',batchFolder.value.trim());
+  const refreshBatchSources=async()=>{
+    batchRefresh.disabled=true;try{const local=await localBridge('/browser/downloads');const files=(Array.isArray(local.downloads)?local.downloads:[]).filter((x:any)=>x.complete&&/\.(?:mp4|mov|m4v|webm|mkv)$/i.test(String(x.name||'')));const current=batchSource.value;batchSource.innerHTML='<option value="">Choose a downloaded video…</option>'+files.map((x:any)=>'<option value="'+esc(String(x.name||''))+'">'+esc(String(x.name||''))+' · '+Math.max(1,Math.round(Number(x.size||0)/1048576))+' MB</option>').join('');if(current&&files.some((x:any)=>x.name===current))batchSource.value=current;batchStatus.textContent=files.length?files.length+' source video(s) available.':'No completed browser-downloaded videos found.';}catch(err){batchStatus.textContent=err instanceof Error?err.message:'Could not read local downloads.'}finally{batchRefresh.disabled=false}
+  };
+  batchRefresh.onclick=()=>void refreshBatchSources();void refreshBatchSources();
+  batchRun.onclick=async()=>{
+    const timestamps=batchTimes.value.trim(),sourceName=batchSource.value;if(!sourceName){batchStatus.textContent='Choose a source video first.';return}if(!timestamps){batchStatus.textContent='Paste one or more timestamp ranges first.';return}
+    let renderedCount=0;batchRun.disabled=true;batchStatus.textContent='Queuing professional 9:16 render…';
+    try{
+      const created=await renderJob('/api/render/jobs',{method:'POST',body:JSON.stringify({kind:'video',payload:{workflow:'professional-video-edit-v2',sourceKind:'browser-download',sourceName,timestamps,prefix:batchPrefix.value.trim()||'short'}})});
+      const id=created.job?.id;if(!id)throw new Error('Render queue returned no job id.');
+      batchStatus.textContent='Queued '+id+'. Professional render + QA running locally…';
+      for(let i=0;i<160;i++){
+        await sleep(2500);const state=await renderJob('/api/render/jobs/'+encodeURIComponent(id));const job=state.job||{};
+        if(job.status==='completed'){
+          const outputs=Array.isArray(job.result?.outputs)?job.result.outputs:[];renderedCount=outputs.length;if(!outputs.length)throw new Error('Render completed without output files.');
+          if(outputs.some((x:any)=>x.qa!=='passed'))throw new Error('One or more outputs did not pass professional QA.');
+          batchStatus.textContent='Rendered '+outputs.length+' QA-passed Short(s). Preparing Drive upload…';
+          const folderName=batchFolder.value.trim();localStorage.setItem('aethex.shorts.driveFolder',folderName);let folderId='';
+          if(folderName){
+            const found=await renderJob('/api/connectors/action',{method:'POST',body:JSON.stringify({provider:'google-drive',action:'search',params:{query:folderName,limit:30}})});
+            const folders=(found.items||[]).filter((x:any)=>x.mimeType==='application/vnd.google-apps.folder');const exact=folders.find((x:any)=>String(x.name||'').toLowerCase()===folderName.toLowerCase())||folders[0];if(!exact?.id)throw new Error('Drive folder not found: '+folderName);folderId=String(exact.id);
+          }
+          const uploaded:any[]=[];
+          for(const out of outputs){
+            const params={name:String(out.name),size:Number(out.size),mimeType:'video/mp4',...(folderId?{folderId}:{})};
+            const approval=await renderJob('/api/connectors/approval',{method:'POST',body:JSON.stringify({provider:'google-drive',action:'begin_video_upload',params})});
+            const session=await renderJob('/api/connectors/action',{method:'POST',body:JSON.stringify({provider:'google-drive',action:'begin_video_upload',params,approvalToken:approval.approvalToken})});const uploadUrl=session.upload?.uploadUrl;if(!uploadUrl)throw new Error('Drive did not return an upload session.');
+            batchStatus.textContent='Uploading '+out.name+' to Drive…';const done=await localBridge('/workflow/drive-upload',{method:'POST',body:JSON.stringify({jobId:id,name:out.name,size:out.size,uploadUrl})},30*60*1000);uploaded.push(done.drive||{name:out.name});
+          }
+          batchStatus.textContent='Completed: '+outputs.length+' professional Short(s) rendered, QA-passed and uploaded to Google Drive.';return
+        }
+        if(['failed','submit_failed'].includes(job.status))throw new Error(job.error||'Professional video render failed.');batchStatus.textContent=(job.stage||job.status||'Working')+' · '+Number(job.progress||0)+'%';
+      }
+      throw new Error('Render is still pending. Keep Local Companion running and check the job again.');
+    }catch(err){batchStatus.textContent=(renderedCount?'Rendered '+renderedCount+' Short(s), but Drive upload did not finish: ':'')+(err instanceof Error?err.message:'Timestamp batch workflow failed.')}finally{batchRun.disabled=false}
+  };
   el.querySelector<HTMLElement>('#veServerExport')!.onclick = async () => {
     if (!sourceFile || !video.duration) return status.textContent = 'Load a video first.';
     if(audioMode.value!=='original')return status.textContent='The small-clip MP4 backend cannot preserve the dubbed track. Use Local Export (WebM); no silent original-audio substitution.';

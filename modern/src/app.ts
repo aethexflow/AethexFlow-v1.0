@@ -38,6 +38,34 @@ let liveVoice: {pc:RTCPeerConnection;dc:RTCDataChannel;media:MediaStream;audio:H
 let libraryCloudState:'idle'|'loading'|'ready'|'error'='idle';
 let libraryCloudError='';
 const PORTAL_STATE_KEY='aethexflow.interactive.workspace.r64.v1';
+const VIDEO_EDIT_WORKFLOW='video-edit';
+function workflowStorageKey(sessionId=state.activeSessionId){return scopedSessionKey('aethex.chat.workflow.'+(sessionId||'none'))}
+function activeChatWorkflow(){return state.activeSessionId?sessionStorage.getItem(workflowStorageKey())||'':''}
+function setActiveChatWorkflow(value:string){if(!state.activeSessionId)return;const key=workflowStorageKey();if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key)}
+function videoEditWorkflowIntro(){return [
+  '### Professional Video Edit',
+  '',
+  'Tell me **which source video** to use and paste all timestamp ranges. The source is your choice; it is not tied to StreamYard.',
+  '',
+  'Current executable source path: a completed video download in the paired Aethex browser. Open Drive, StreamYard, Dropbox, a client portal, or another permitted source in that browser and download the video first.',
+  '',
+  'Example:',
+  '',
+  '`Source: interview-master.mp4`',
+  '`00:12 - 00:36`',
+  '`Hook | 01:05 - 01:42 | focus right zoom 1.2`',
+  '`02:10 - 02:44 | phone hide`',
+  '`Global: keep framing clean and natural`',
+  '`Drive folder: Client Shorts`',
+  '',
+  'Aethex will render **1080×1920**, run output QA, upload the approved MP4s to Google Drive, and return the Drive links in this chat.'
+].join('\n')}
+function startVideoEditWorkflowChat(push=true){
+  setTemporary(false);setActiveProject(null);clearMessages();ensureSession();setActiveChatWorkflow(VIDEO_EDIT_WORKFLOW);
+  state.messages.push({id:uid(),role:'assistant',content:videoEditWorkflowIntro(),createdAt:Date.now()});
+  if(!saveMessages())showStorageWarning();
+  navigate('chat',push);renderChat();renderHistory();setTimeout(()=>$<HTMLTextAreaElement>('#prompt')?.focus(),30);
+}
 
 const titles: Record<ViewName, string> = {
   dashboard: 'Dashboard', 'my-workspace':'Workspace + Free Studio', chat: 'AethexFlow AI', browser: 'In-app Browser', tools: 'Tools', team: 'Team', image: 'Image Studio',
@@ -140,6 +168,13 @@ function navigate(v: ViewName, push = false) {
   updateSeo(v);
   $('#sidebar')?.classList.remove('open');
   if (push) go(v);
+  if(v==='chat'){
+    const requested=new URLSearchParams(location.search).get('workflow');
+    if(requested===VIDEO_EDIT_WORKFLOW){
+      const u=new URL(location.href);u.searchParams.delete('workflow');history.replaceState({},'',u.pathname+u.search+u.hash);
+      startVideoEditWorkflowChat(false);return;
+    }
+  }
 
   if (v === 'dashboard') renderDashboard();
   if (v === 'my-workspace') void renderPrivateWorkspace($('#view-my-workspace')!);
@@ -159,6 +194,8 @@ function navigate(v: ViewName, push = false) {
 
 function bindNav() {
   document.addEventListener('click', e => {
+    const wf=(e.target as HTMLElement).closest<HTMLElement>('[data-chat-workflow]');
+    if(wf?.dataset.chatWorkflow===VIDEO_EDIT_WORKFLOW){e.preventDefault();startVideoEditWorkflowChat(true);return;}
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
     if (el?.dataset.view) navigate(el.dataset.view as ViewName, true);
     const qp = (e.target as HTMLElement).closest<HTMLElement>('[data-prompt]');
@@ -484,6 +521,82 @@ function bindMessageActions(root: HTMLElement) {
   });
 }
 
+function videoEditTimestampPayload(promptText:string){
+  const lines=String(promptText||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const range=/\b(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?\s*(?:-|–|—|to)\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?\b/i;
+  const ranges=lines.filter(x=>range.test(x));
+  const global=lines.filter(x=>/^global\s*:/i.test(x)).map(x=>x.replace(/^global\s*:/i,'').trim()).filter(Boolean).join(' ');
+  return ranges.map(x=>global?(x.includes('|')?x+' '+global:x+' | '+global):x).join('\n');
+}
+function videoEditField(promptText:string,name:string){
+  const re=new RegExp('^\\s*'+name+'\\s*:\\s*(.+)$','im'),m=re.exec(promptText);
+  return String(m?.[1]||'').trim().replace(/^["']|["']$/g,'');
+}
+function videoEditSafeLabel(value:string){return String(value||'video').replace(/[\[\]]/g,'').slice(0,180)}
+function videoEditSourceChoice(promptText:string,files:any[]){
+  const hint=videoEditField(promptText,'source'),low=promptText.toLowerCase();
+  if(hint){const h=hint.toLowerCase();const exact=files.find(x=>String(x.name||'').toLowerCase()===h);if(exact)return exact;const partial=files.filter(x=>String(x.name||'').toLowerCase().includes(h)||h.includes(String(x.name||'').toLowerCase()));if(partial.length===1)return partial[0];}
+  const mentioned=files.filter(x=>low.includes(String(x.name||'').toLowerCase()));if(mentioned.length===1)return mentioned[0];
+  return files.length===1?files[0]:null;
+}
+async function executeProfessionalVideoChat(promptText:string,progress:(text:string)=>void,signal:AbortSignal){
+  const timestamps=videoEditTimestampPayload(promptText);
+  if(!timestamps)return videoEditWorkflowIntro()+'\n\n**Nothing has been rendered yet.** Add at least one timestamp range.';
+  progress('### Professional Video Edit\n\nChecking available source videos…');
+  const local=await bridgeReq('/browser/downloads',{},12000);
+  const files=(Array.isArray(local.downloads)?local.downloads:[]).filter((x:any)=>x.complete&&/\.(?:mp4|mov|m4v|webm|mkv)$/i.test(String(x.name||'')));
+  if(!files.length)return '### Source needed\n\nNo completed video download is available in the paired Aethex browser. Open the source wherever you keep it, download the video in that paired browser, then send the timestamps again.';
+  const source=videoEditSourceChoice(promptText,files);
+  if(!source){
+    const rows=files.slice(0,12).map((x:any)=>'- **'+videoEditSafeLabel(x.name)+'**').join('\n');
+    return '### Choose the source video\n\nI found multiple completed videos and will not guess. Reply with an exact line like **Source: filename.mp4** plus your timestamps.\n\n'+rows;
+  }
+  if(signal.aborted)throw new DOMException('Stopped','AbortError');
+  progress('### Professional Video Edit\n\nSource: **'+videoEditSafeLabel(source.name)+'**\n\nRendering 1080×1920 with professional quality settings and output QA…');
+  const created=await api.post('/api/render/jobs',{kind:'video',payload:{workflow:'professional-video-edit-v2',sourceKind:'browser-download',sourceName:String(source.name),timestamps,prefix:'short'}},30000);
+  const id=String(created.job?.id||'');if(!id)throw new Error('Render queue returned no job id.');
+  let job:any=null;
+  for(let i=0;i<720;i++){
+    if(signal.aborted)throw new DOMException('Stopped','AbortError');
+    await new Promise(r=>setTimeout(r,2500));
+    const stateJob=await api.get('/api/render/jobs/'+encodeURIComponent(id));job=stateJob.job||{};
+    if(job.status==='completed')break;
+    if(['failed','submit_failed'].includes(job.status))throw new Error(job.error||'Professional render failed.');
+    if(i%3===0)progress('### Professional Video Edit\n\nSource: **'+videoEditSafeLabel(source.name)+'**\n\n'+String(job.stage||job.status||'Rendering')+' · '+Number(job.progress||0)+'%');
+  }
+  if(job?.status!=='completed')throw new Error('Render did not finish within the 30-minute workflow window.');
+  const outputs=Array.isArray(job.result?.outputs)?job.result.outputs:[];
+  if(!outputs.length)throw new Error('Render completed without output files.');
+  if(outputs.some((x:any)=>x.qa!=='passed'))throw new Error('Output QA rejected one or more rendered files.');
+  const requestedFolder=videoEditField(promptText,'drive(?: folder)?');
+  if(requestedFolder)localStorage.setItem('aethex.shorts.driveFolder',requestedFolder);
+  const folderName=requestedFolder||localStorage.getItem('aethex.shorts.driveFolder')||'';
+  let folderId='';
+  if(folderName){
+    progress('### Professional Video Edit\n\nRender QA passed. Resolving Drive folder **'+videoEditSafeLabel(folderName)+'**…');
+    const found=await api.post('/api/connectors/action',{provider:'google-drive',action:'search',params:{query:folderName,limit:30}},30000);
+    const folders=(found.items||[]).filter((x:any)=>x.mimeType==='application/vnd.google-apps.folder');
+    const exact=folders.find((x:any)=>String(x.name||'').toLowerCase()===folderName.toLowerCase())||folders[0];
+    if(!exact?.id)throw new Error('Drive folder not found or not visible to the connected Drive app: '+folderName);
+    folderId=String(exact.id);
+  }
+  const uploaded:any[]=[];
+  for(const [index,out] of outputs.entries()){
+    if(signal.aborted)throw new DOMException('Stopped','AbortError');
+    progress('### Professional Video Edit\n\nQA passed for **'+outputs.length+'** output(s). Uploading '+(index+1)+'/'+outputs.length+' to Google Drive…');
+    const params={name:String(out.name),size:Number(out.size),mimeType:'video/mp4',...(folderId?{folderId}:{})};
+    const approval=await api.post('/api/connectors/approval',{provider:'google-drive',action:'begin_video_upload',params},30000);
+    const session=await api.post('/api/connectors/action',{provider:'google-drive',action:'begin_video_upload',params,approvalToken:approval.approvalToken},30000);
+    const uploadUrl=String(session.upload?.uploadUrl||'');if(!uploadUrl)throw new Error('Drive did not return an upload session.');
+    const done=await bridgeReq('/workflow/drive-upload',{method:'POST',body:JSON.stringify({jobId:id,name:out.name,size:out.size,uploadUrl})},30*60*1000);
+    const drive=done.drive||{};const url=String(drive.webViewLink||(drive.id?'https://drive.google.com/file/d/'+encodeURIComponent(String(drive.id))+'/view':''));
+    if(!url)throw new Error('Drive upload completed but no file link was returned.');
+    uploaded.push({name:String(drive.name||out.name),url});
+  }
+  const links=uploaded.map(x=>'- ['+videoEditSafeLabel(x.name)+']('+x.url+')').join('\n');
+  return '### Video edit complete\n\n**Source:** '+videoEditSafeLabel(source.name)+'\n\n**Output:** professional 1080×1920 MP4 · H.264/AAC · normalized audio · Fast Start · QA passed\n\n**Google Drive:**\n'+links;
+}
+
 async function sendChatPrompt(promptText: string, atts: Attachment[] = [], opts: { retry?: boolean; fromEdit?: boolean; continueReply?: boolean } = {}) {
   if (!promptText && !atts.length) return;
   ensureSession();
@@ -511,18 +624,24 @@ async function sendChatPrompt(promptText: string, atts: Attachment[] = [], opts:
     const stillActive = currentAccountScope() === requestAccountScope && state.messages === requestMessages && state.activeSessionId === requestSessionId && state.temporary === requestTemporary;
     if (stillActive) renderChat();
   };
+  const workflow=activeChatWorkflow();
   try {
-    const finalText = await aethexAskStream(promptText, history, outgoing, ctl.signal, delta => {
-      if (!streamed) { streamed = true; reply.content = ''; }
-      reply.content += delta;
-      if (!renderQueued) { renderQueued = true; requestAnimationFrame(flushStream); }
-    }, projectContext);
-    if (!streamed) reply.content = finalText;
-    else if (!reply.content.trim()) reply.content = finalText;
+    if(workflow===VIDEO_EDIT_WORKFLOW){
+      reply.content=await executeProfessionalVideoChat(promptText,text=>{reply.content=text;if(!renderQueued){renderQueued=true;requestAnimationFrame(flushStream);}},ctl.signal);
+    }else{
+      const finalText = await aethexAskStream(promptText, history, outgoing, ctl.signal, delta => {
+        if (!streamed) { streamed = true; reply.content = ''; }
+        reply.content += delta;
+        if (!renderQueued) { renderQueued = true; requestAnimationFrame(flushStream); }
+      }, projectContext);
+      if (!streamed) reply.content = finalText;
+      else if (!reply.content.trim()) reply.content = finalText;
+    }
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       if (!reply.content || reply.content === 'Thinking…') reply.content = 'Stopped.';
-    } else reply.content = `AI unavailable: ${err instanceof Error ? err.message : String(err)}`;
+    } else if(workflow===VIDEO_EDIT_WORKFLOW) reply.content = `### Video workflow stopped\n\n${err instanceof Error ? err.message : String(err)}\n\nNo Drive success links are shown unless upload completion is confirmed.`;
+    else reply.content = `AI unavailable: ${err instanceof Error ? err.message : String(err)}`;
   } finally {
     if (activeReplyController === ctl) activeReplyController = null;
     if (activeReplyId === reply.id) activeReplyId = '';
@@ -1001,10 +1120,10 @@ function bindExternalContext() {
 }
 
 function bridgeBase() { return 'http://127.0.0.1:47321'; }
-async function bridgeReq(path: string, options: RequestInit = {}) {
+async function bridgeReq(path: string, options: RequestInit = {}, timeoutMs = 7000) {
   const headers: any = { 'content-type': 'application/json', ...(options.headers || {}) }, sess = sessionStorage.getItem('aethex.bridge.session') || '';
   if (sess) headers['X-Aethex-Session'] = sess;
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), Math.max(3000, timeoutMs));
   try { const r = await fetch(bridgeBase() + path, { ...options, headers, signal: ctl.signal }); let d: any = {}; try { d = await r.json(); } catch { } if (!r.ok) throw new Error(d.error || `Bridge HTTP ${r.status}`); return d; }
   finally { clearTimeout(t); }
 }
