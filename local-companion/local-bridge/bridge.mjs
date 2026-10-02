@@ -139,6 +139,198 @@ async function action(a){
   throw new Error('Unsupported bounded action');
 }
 async function screenshot(){const c=await client();const r=await c.cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});return {mime:'image/png',base64:r.data}}
+async function clickVisibleByText(patterns){
+  const ps=JSON.stringify(patterns.map(String));
+  return evalJs(`(()=>{const pats=${ps}.map(x=>new RegExp(x,'i')),visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'},els=[...document.querySelectorAll('a,button,[role="button"],[role="link"]')].filter(visible);for(const e of els){const t=(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title')||'').trim();if(t&&pats.some(p=>p.test(t))){e.click();return{ok:true,text:t.slice(0,160),href:e.href||''}}}return{ok:false}})()`);
+}
+async function clickFirstRecordingCandidate(){
+  return evalJs(`(()=>{const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>80&&r.height>40&&s.display!=='none'&&s.visibility!=='hidden'};const links=[...document.querySelectorAll('a[href]')].filter(visible).filter(a=>/(recording|broadcast|video)/i.test(a.getAttribute('href')||'')&&!/(library|create|help|settings|youtube)/i.test((a.getAttribute('href')||'')+' '+(a.innerText||'')));if(links[0]){links[0].click();return{ok:true,mode:'recording-link',text:(links[0].innerText||'').trim().slice(0,160)}}const more=[...document.querySelectorAll('button,[role="button"]')].filter(visible).filter(e=>/(more|options|menu|actions|three dots|⋮|\.\.\.)/i.test((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||'')+' '+(e.innerText||'')));if(more[0]){more[0].click();return{ok:true,mode:'more-menu'}}return{ok:false}})()`);
+}
+async function waitForNewDownload(beforeNames,timeoutMs=120000){
+  const started=Date.now();
+  while(Date.now()-started<timeoutMs){
+    const rows=listDownloads(),complete=rows.find(x=>x.complete&&!beforeNames.has(x.name)&&/\.(?:mp4|mov|m4v|webm|mkv)$/i.test(x.name));
+    if(complete)return complete;
+    await new Promise(r=>setTimeout(r,1200));
+  }
+  throw new Error('StreamYard download did not complete before timeout.');
+}
+async function streamYardDownloadLatest(){
+  const before=new Set(listDownloads().map(x=>x.name));
+  await ensureBrowser();await action({type:'navigate',url:'https://streamyard.com/'});await new Promise(r=>setTimeout(r,1800));
+  let snap=await snapshot();if(snap.humanChallenge)throw new Error('StreamYard requires human verification in the paired browser.');
+  let step=await clickVisibleByText(['^Library
+async function qaLoadHtml(html){if(process.env.AETHEX_BRIDGE_QA!=='1')throw new Error('Not found');const c=await client();const t=await c.cmd('Page.getFrameTree');const frameId=t?.frameTree?.frame?.id;if(!frameId)throw new Error('QA frame unavailable');await c.cmd('Page.setDocumentContent',{frameId,html:String(html||'').slice(0,200000)});await new Promise(r=>setTimeout(r,120));return {ok:true}}
+async function closeBrowser(){try{cdp?.close()}catch{}cdp=null;cdpTargetId='';activeTargetId='';if(browserProc){try{browserProc.kill()}catch{}browserProc=null}return {ok:true}}
+
+const server=http.createServer(async(req,res)=>{
+  try{
+    if(req.method==='OPTIONS'){if(!trustedOrigin(req.headers.origin)||pairedOrigin&&req.headers.origin!==pairedOrigin){res.writeHead(403);return res.end()}cors(req,res,true);res.writeHead(204);return res.end()}
+    const u=new URL(req.url,`http://${HOST}:${PORT}`);
+    if(u.pathname==='/health'&&req.method==='GET')return send(req,res,200,{ok:true,name:'Aethex Local Bridge',version:VERSION,boundTo:`${HOST}:${PORT}`,paired:!!sessionToken},true);
+    if(u.pathname==='/pair'&&req.method==='POST'){if(!trustedOrigin(req.headers.origin))return send(req,res,403,{error:'Untrusted bridge origin'});if(pairedOrigin&&pairedOrigin!==req.headers.origin)return send(req,res,403,{error:'Bridge is already paired to another origin'});const b=await body(req);if(String(b.token||'')!==PAIR_TOKEN)return send(req,res,401,{error:'Invalid pairing token'},true);pairedOrigin=req.headers.origin||'';sessionToken=crypto.randomBytes(24).toString('hex');return send(req,res,200,{session:sessionToken,capabilities:caps,origin:pairedOrigin||'local-file'},true)}
+    if(!authorized(req))return send(req,res,401,{error:'Not paired or session expired'});
+    if(u.pathname==='/session'&&req.method==='GET')return send(req,res,200,{ok:true,capabilities:caps,profileSelected:Boolean(profileAccountId)});
+    if(u.pathname==='/browser/profile/select'&&req.method==='POST'){const b=await body(req);const accountId=validProfileId(b.accountId);if(profileAccountId&&profileAccountId!==accountId)return send(req,res,409,{ok:false,code:'PROFILE_SWITCH_BLOCKED',error:'Account switch requires locking the current profile and physically re-pairing with a fresh local token.'});profileAccountId=accountId;return send(req,res,200,{ok:true,profileSelected:true,accountProfileBound:true,verifiedByBridge:false})}
+    if(u.pathname==='/browser/profile/lock'&&req.method==='POST'){let closed=false;try{await closeBrowser();closed=true}finally{profileAccountId='';sessionToken='';pairedOrigin='';PAIR_TOKEN=crypto.randomBytes(18).toString('base64url');console.log(`NEW pairing token after lock: ${PAIR_TOKEN}`)}return send(req,res,200,{ok:true,locked:true,browserCloseIssued:closed,needsFreshPairing:true})}
+    if(!profileAccountId)return send(req,res,423,{error:'Account profile locked. Select signed-in account before browser access.'});
+    if(u.pathname==='/browser/launch'&&req.method==='POST'){const b=await body(req);await ensureBrowser();let p=await getPage();const requested=validNavigation(String(b.url||'about:blank'));if(requested!=='about:blank'){await action({type:'navigate',url:requested});p=await getPage()}return send(req,res,200,{ok:true,url:p.url,title:p.title,tabId:p.id,capabilities:caps})}
+    if(u.pathname==='/browser/tabs'&&req.method==='GET')return send(req,res,200,{ok:true,tabs:await tabList()});
+    if(u.pathname==='/browser/tab/new'&&req.method==='POST'){const b=await body(req);const p=await createTab(validNavigation(String(b.url||'about:blank')));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'New tab',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/switch'&&req.method==='POST'){const b=await body(req);const p=await activateTab(String(b.id||''));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/close'&&req.method==='POST'){const b=await body(req);await closeTab(String(b.id||''));return send(req,res,200,{ok:true,tabs:await tabList()})}
+    if(u.pathname==='/browser/navigate'&&req.method==='POST'){const b=await body(req);await action({type:'navigate',url:b.url});return send(req,res,200,{ok:true})}
+    if(u.pathname==='/browser/snapshot'&&req.method==='GET')return send(req,res,200,await snapshot());
+    if(u.pathname==='/browser/screenshot'&&req.method==='GET')return send(req,res,200,await screenshot());
+    if(u.pathname==='/browser/downloads'&&req.method==='GET')return send(req,res,200,{ok:true,downloads:listDownloads()});
+    if(u.pathname==='/workflow/drive-upload'&&req.method==='POST'){const b=await body(req);return send(req,res,200,await uploadRenderedToDrive(b));}
+    if(u.pathname==='/workflow/streamyard/download-latest'&&req.method==='POST')return send(req,res,200,await streamYardDownloadLatest());
+    if(u.pathname==='/__qa/load-html'&&req.method==='POST'&&process.env.AETHEX_BRIDGE_QA==='1'){const b=await body(req);return send(req,res,200,await qaLoadHtml(b.html))}
+    if(u.pathname==='/browser/action'&&req.method==='POST'){const b=await body(req);try{return send(req,res,200,await action(b))}catch(e){return send(req,res,e.code==='CONFIRMATION_REQUIRED'?409:400,{error:e.message,code:e.code||'ACTION_FAILED'})}}
+    if(u.pathname==='/browser/close'&&req.method==='POST')return send(req,res,200,await closeBrowser());
+    return send(req,res,404,{error:'Not found'});
+  }catch(e){return send(req,res,500,{error:e.message||'Bridge failure'},true)}
+});
+server.listen(PORT,HOST,()=>{
+  console.log('\nAethex Local Bridge');
+  console.log('-------------------');
+  console.log(`Listening only on http://${HOST}:${PORT}`);
+  console.log(`Pairing token: ${PAIR_TOKEN}`);
+  console.log('Paste this token into Aethex Flow → Connectors & Extensions → Local Browser Bridge.');
+  console.log('The token and paired session expire when this bridge process stops.\n');
+});
+process.on('SIGINT',async()=>{await closeBrowser();process.exit(0)});
+,'Video Library','Past Streams','Recordings']);if(!step?.ok)throw new Error('Could not find StreamYard Library. Confirm the paired browser is signed in.');
+  await new Promise(r=>setTimeout(r,1600));
+  step=await clickFirstRecordingCandidate();if(!step?.ok)throw new Error('Could not identify the latest StreamYard recording safely.');
+  await new Promise(r=>setTimeout(r,1600));
+  if(step.mode==='more-menu'){const dl=await clickVisibleByText(['^Download
+async function qaLoadHtml(html){if(process.env.AETHEX_BRIDGE_QA!=='1')throw new Error('Not found');const c=await client();const t=await c.cmd('Page.getFrameTree');const frameId=t?.frameTree?.frame?.id;if(!frameId)throw new Error('QA frame unavailable');await c.cmd('Page.setDocumentContent',{frameId,html:String(html||'').slice(0,200000)});await new Promise(r=>setTimeout(r,120));return {ok:true}}
+async function closeBrowser(){try{cdp?.close()}catch{}cdp=null;cdpTargetId='';activeTargetId='';if(browserProc){try{browserProc.kill()}catch{}browserProc=null}return {ok:true}}
+
+const server=http.createServer(async(req,res)=>{
+  try{
+    if(req.method==='OPTIONS'){if(!trustedOrigin(req.headers.origin)||pairedOrigin&&req.headers.origin!==pairedOrigin){res.writeHead(403);return res.end()}cors(req,res,true);res.writeHead(204);return res.end()}
+    const u=new URL(req.url,`http://${HOST}:${PORT}`);
+    if(u.pathname==='/health'&&req.method==='GET')return send(req,res,200,{ok:true,name:'Aethex Local Bridge',version:VERSION,boundTo:`${HOST}:${PORT}`,paired:!!sessionToken},true);
+    if(u.pathname==='/pair'&&req.method==='POST'){if(!trustedOrigin(req.headers.origin))return send(req,res,403,{error:'Untrusted bridge origin'});if(pairedOrigin&&pairedOrigin!==req.headers.origin)return send(req,res,403,{error:'Bridge is already paired to another origin'});const b=await body(req);if(String(b.token||'')!==PAIR_TOKEN)return send(req,res,401,{error:'Invalid pairing token'},true);pairedOrigin=req.headers.origin||'';sessionToken=crypto.randomBytes(24).toString('hex');return send(req,res,200,{session:sessionToken,capabilities:caps,origin:pairedOrigin||'local-file'},true)}
+    if(!authorized(req))return send(req,res,401,{error:'Not paired or session expired'});
+    if(u.pathname==='/session'&&req.method==='GET')return send(req,res,200,{ok:true,capabilities:caps,profileSelected:Boolean(profileAccountId)});
+    if(u.pathname==='/browser/profile/select'&&req.method==='POST'){const b=await body(req);const accountId=validProfileId(b.accountId);if(profileAccountId&&profileAccountId!==accountId)return send(req,res,409,{ok:false,code:'PROFILE_SWITCH_BLOCKED',error:'Account switch requires locking the current profile and physically re-pairing with a fresh local token.'});profileAccountId=accountId;return send(req,res,200,{ok:true,profileSelected:true,accountProfileBound:true,verifiedByBridge:false})}
+    if(u.pathname==='/browser/profile/lock'&&req.method==='POST'){let closed=false;try{await closeBrowser();closed=true}finally{profileAccountId='';sessionToken='';pairedOrigin='';PAIR_TOKEN=crypto.randomBytes(18).toString('base64url');console.log(`NEW pairing token after lock: ${PAIR_TOKEN}`)}return send(req,res,200,{ok:true,locked:true,browserCloseIssued:closed,needsFreshPairing:true})}
+    if(!profileAccountId)return send(req,res,423,{error:'Account profile locked. Select signed-in account before browser access.'});
+    if(u.pathname==='/browser/launch'&&req.method==='POST'){const b=await body(req);await ensureBrowser();let p=await getPage();const requested=validNavigation(String(b.url||'about:blank'));if(requested!=='about:blank'){await action({type:'navigate',url:requested});p=await getPage()}return send(req,res,200,{ok:true,url:p.url,title:p.title,tabId:p.id,capabilities:caps})}
+    if(u.pathname==='/browser/tabs'&&req.method==='GET')return send(req,res,200,{ok:true,tabs:await tabList()});
+    if(u.pathname==='/browser/tab/new'&&req.method==='POST'){const b=await body(req);const p=await createTab(validNavigation(String(b.url||'about:blank')));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'New tab',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/switch'&&req.method==='POST'){const b=await body(req);const p=await activateTab(String(b.id||''));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/close'&&req.method==='POST'){const b=await body(req);await closeTab(String(b.id||''));return send(req,res,200,{ok:true,tabs:await tabList()})}
+    if(u.pathname==='/browser/navigate'&&req.method==='POST'){const b=await body(req);await action({type:'navigate',url:b.url});return send(req,res,200,{ok:true})}
+    if(u.pathname==='/browser/snapshot'&&req.method==='GET')return send(req,res,200,await snapshot());
+    if(u.pathname==='/browser/screenshot'&&req.method==='GET')return send(req,res,200,await screenshot());
+    if(u.pathname==='/browser/downloads'&&req.method==='GET')return send(req,res,200,{ok:true,downloads:listDownloads()});
+    if(u.pathname==='/workflow/drive-upload'&&req.method==='POST'){const b=await body(req);return send(req,res,200,await uploadRenderedToDrive(b));}
+    if(u.pathname==='/__qa/load-html'&&req.method==='POST'&&process.env.AETHEX_BRIDGE_QA==='1'){const b=await body(req);return send(req,res,200,await qaLoadHtml(b.html))}
+    if(u.pathname==='/browser/action'&&req.method==='POST'){const b=await body(req);try{return send(req,res,200,await action(b))}catch(e){return send(req,res,e.code==='CONFIRMATION_REQUIRED'?409:400,{error:e.message,code:e.code||'ACTION_FAILED'})}}
+    if(u.pathname==='/browser/close'&&req.method==='POST')return send(req,res,200,await closeBrowser());
+    return send(req,res,404,{error:'Not found'});
+  }catch(e){return send(req,res,500,{error:e.message||'Bridge failure'},true)}
+});
+server.listen(PORT,HOST,()=>{
+  console.log('\nAethex Local Bridge');
+  console.log('-------------------');
+  console.log(`Listening only on http://${HOST}:${PORT}`);
+  console.log(`Pairing token: ${PAIR_TOKEN}`);
+  console.log('Paste this token into Aethex Flow → Connectors & Extensions → Local Browser Bridge.');
+  console.log('The token and paired session expire when this bridge process stops.\n');
+});
+process.on('SIGINT',async()=>{await closeBrowser();process.exit(0)});
+,'Download recording']);if(!dl?.ok)throw new Error('StreamYard recording menu opened but Download was not found.');await new Promise(r=>setTimeout(r,900));}
+  else{const dl=await clickVisibleByText(['^Download
+async function qaLoadHtml(html){if(process.env.AETHEX_BRIDGE_QA!=='1')throw new Error('Not found');const c=await client();const t=await c.cmd('Page.getFrameTree');const frameId=t?.frameTree?.frame?.id;if(!frameId)throw new Error('QA frame unavailable');await c.cmd('Page.setDocumentContent',{frameId,html:String(html||'').slice(0,200000)});await new Promise(r=>setTimeout(r,120));return {ok:true}}
+async function closeBrowser(){try{cdp?.close()}catch{}cdp=null;cdpTargetId='';activeTargetId='';if(browserProc){try{browserProc.kill()}catch{}browserProc=null}return {ok:true}}
+
+const server=http.createServer(async(req,res)=>{
+  try{
+    if(req.method==='OPTIONS'){if(!trustedOrigin(req.headers.origin)||pairedOrigin&&req.headers.origin!==pairedOrigin){res.writeHead(403);return res.end()}cors(req,res,true);res.writeHead(204);return res.end()}
+    const u=new URL(req.url,`http://${HOST}:${PORT}`);
+    if(u.pathname==='/health'&&req.method==='GET')return send(req,res,200,{ok:true,name:'Aethex Local Bridge',version:VERSION,boundTo:`${HOST}:${PORT}`,paired:!!sessionToken},true);
+    if(u.pathname==='/pair'&&req.method==='POST'){if(!trustedOrigin(req.headers.origin))return send(req,res,403,{error:'Untrusted bridge origin'});if(pairedOrigin&&pairedOrigin!==req.headers.origin)return send(req,res,403,{error:'Bridge is already paired to another origin'});const b=await body(req);if(String(b.token||'')!==PAIR_TOKEN)return send(req,res,401,{error:'Invalid pairing token'},true);pairedOrigin=req.headers.origin||'';sessionToken=crypto.randomBytes(24).toString('hex');return send(req,res,200,{session:sessionToken,capabilities:caps,origin:pairedOrigin||'local-file'},true)}
+    if(!authorized(req))return send(req,res,401,{error:'Not paired or session expired'});
+    if(u.pathname==='/session'&&req.method==='GET')return send(req,res,200,{ok:true,capabilities:caps,profileSelected:Boolean(profileAccountId)});
+    if(u.pathname==='/browser/profile/select'&&req.method==='POST'){const b=await body(req);const accountId=validProfileId(b.accountId);if(profileAccountId&&profileAccountId!==accountId)return send(req,res,409,{ok:false,code:'PROFILE_SWITCH_BLOCKED',error:'Account switch requires locking the current profile and physically re-pairing with a fresh local token.'});profileAccountId=accountId;return send(req,res,200,{ok:true,profileSelected:true,accountProfileBound:true,verifiedByBridge:false})}
+    if(u.pathname==='/browser/profile/lock'&&req.method==='POST'){let closed=false;try{await closeBrowser();closed=true}finally{profileAccountId='';sessionToken='';pairedOrigin='';PAIR_TOKEN=crypto.randomBytes(18).toString('base64url');console.log(`NEW pairing token after lock: ${PAIR_TOKEN}`)}return send(req,res,200,{ok:true,locked:true,browserCloseIssued:closed,needsFreshPairing:true})}
+    if(!profileAccountId)return send(req,res,423,{error:'Account profile locked. Select signed-in account before browser access.'});
+    if(u.pathname==='/browser/launch'&&req.method==='POST'){const b=await body(req);await ensureBrowser();let p=await getPage();const requested=validNavigation(String(b.url||'about:blank'));if(requested!=='about:blank'){await action({type:'navigate',url:requested});p=await getPage()}return send(req,res,200,{ok:true,url:p.url,title:p.title,tabId:p.id,capabilities:caps})}
+    if(u.pathname==='/browser/tabs'&&req.method==='GET')return send(req,res,200,{ok:true,tabs:await tabList()});
+    if(u.pathname==='/browser/tab/new'&&req.method==='POST'){const b=await body(req);const p=await createTab(validNavigation(String(b.url||'about:blank')));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'New tab',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/switch'&&req.method==='POST'){const b=await body(req);const p=await activateTab(String(b.id||''));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/close'&&req.method==='POST'){const b=await body(req);await closeTab(String(b.id||''));return send(req,res,200,{ok:true,tabs:await tabList()})}
+    if(u.pathname==='/browser/navigate'&&req.method==='POST'){const b=await body(req);await action({type:'navigate',url:b.url});return send(req,res,200,{ok:true})}
+    if(u.pathname==='/browser/snapshot'&&req.method==='GET')return send(req,res,200,await snapshot());
+    if(u.pathname==='/browser/screenshot'&&req.method==='GET')return send(req,res,200,await screenshot());
+    if(u.pathname==='/browser/downloads'&&req.method==='GET')return send(req,res,200,{ok:true,downloads:listDownloads()});
+    if(u.pathname==='/workflow/drive-upload'&&req.method==='POST'){const b=await body(req);return send(req,res,200,await uploadRenderedToDrive(b));}
+    if(u.pathname==='/__qa/load-html'&&req.method==='POST'&&process.env.AETHEX_BRIDGE_QA==='1'){const b=await body(req);return send(req,res,200,await qaLoadHtml(b.html))}
+    if(u.pathname==='/browser/action'&&req.method==='POST'){const b=await body(req);try{return send(req,res,200,await action(b))}catch(e){return send(req,res,e.code==='CONFIRMATION_REQUIRED'?409:400,{error:e.message,code:e.code||'ACTION_FAILED'})}}
+    if(u.pathname==='/browser/close'&&req.method==='POST')return send(req,res,200,await closeBrowser());
+    return send(req,res,404,{error:'Not found'});
+  }catch(e){return send(req,res,500,{error:e.message||'Bridge failure'},true)}
+});
+server.listen(PORT,HOST,()=>{
+  console.log('\nAethex Local Bridge');
+  console.log('-------------------');
+  console.log(`Listening only on http://${HOST}:${PORT}`);
+  console.log(`Pairing token: ${PAIR_TOKEN}`);
+  console.log('Paste this token into Aethex Flow → Connectors & Extensions → Local Browser Bridge.');
+  console.log('The token and paired session expire when this bridge process stops.\n');
+});
+process.on('SIGINT',async()=>{await closeBrowser();process.exit(0)});
+,'Download recording']);if(!dl?.ok)throw new Error('Recording opened but Download was not found.');await new Promise(r=>setTimeout(r,900));}
+  const cloud=await clickVisibleByText(['Cloud Video','Video and Audio','^Video
+async function qaLoadHtml(html){if(process.env.AETHEX_BRIDGE_QA!=='1')throw new Error('Not found');const c=await client();const t=await c.cmd('Page.getFrameTree');const frameId=t?.frameTree?.frame?.id;if(!frameId)throw new Error('QA frame unavailable');await c.cmd('Page.setDocumentContent',{frameId,html:String(html||'').slice(0,200000)});await new Promise(r=>setTimeout(r,120));return {ok:true}}
+async function closeBrowser(){try{cdp?.close()}catch{}cdp=null;cdpTargetId='';activeTargetId='';if(browserProc){try{browserProc.kill()}catch{}browserProc=null}return {ok:true}}
+
+const server=http.createServer(async(req,res)=>{
+  try{
+    if(req.method==='OPTIONS'){if(!trustedOrigin(req.headers.origin)||pairedOrigin&&req.headers.origin!==pairedOrigin){res.writeHead(403);return res.end()}cors(req,res,true);res.writeHead(204);return res.end()}
+    const u=new URL(req.url,`http://${HOST}:${PORT}`);
+    if(u.pathname==='/health'&&req.method==='GET')return send(req,res,200,{ok:true,name:'Aethex Local Bridge',version:VERSION,boundTo:`${HOST}:${PORT}`,paired:!!sessionToken},true);
+    if(u.pathname==='/pair'&&req.method==='POST'){if(!trustedOrigin(req.headers.origin))return send(req,res,403,{error:'Untrusted bridge origin'});if(pairedOrigin&&pairedOrigin!==req.headers.origin)return send(req,res,403,{error:'Bridge is already paired to another origin'});const b=await body(req);if(String(b.token||'')!==PAIR_TOKEN)return send(req,res,401,{error:'Invalid pairing token'},true);pairedOrigin=req.headers.origin||'';sessionToken=crypto.randomBytes(24).toString('hex');return send(req,res,200,{session:sessionToken,capabilities:caps,origin:pairedOrigin||'local-file'},true)}
+    if(!authorized(req))return send(req,res,401,{error:'Not paired or session expired'});
+    if(u.pathname==='/session'&&req.method==='GET')return send(req,res,200,{ok:true,capabilities:caps,profileSelected:Boolean(profileAccountId)});
+    if(u.pathname==='/browser/profile/select'&&req.method==='POST'){const b=await body(req);const accountId=validProfileId(b.accountId);if(profileAccountId&&profileAccountId!==accountId)return send(req,res,409,{ok:false,code:'PROFILE_SWITCH_BLOCKED',error:'Account switch requires locking the current profile and physically re-pairing with a fresh local token.'});profileAccountId=accountId;return send(req,res,200,{ok:true,profileSelected:true,accountProfileBound:true,verifiedByBridge:false})}
+    if(u.pathname==='/browser/profile/lock'&&req.method==='POST'){let closed=false;try{await closeBrowser();closed=true}finally{profileAccountId='';sessionToken='';pairedOrigin='';PAIR_TOKEN=crypto.randomBytes(18).toString('base64url');console.log(`NEW pairing token after lock: ${PAIR_TOKEN}`)}return send(req,res,200,{ok:true,locked:true,browserCloseIssued:closed,needsFreshPairing:true})}
+    if(!profileAccountId)return send(req,res,423,{error:'Account profile locked. Select signed-in account before browser access.'});
+    if(u.pathname==='/browser/launch'&&req.method==='POST'){const b=await body(req);await ensureBrowser();let p=await getPage();const requested=validNavigation(String(b.url||'about:blank'));if(requested!=='about:blank'){await action({type:'navigate',url:requested});p=await getPage()}return send(req,res,200,{ok:true,url:p.url,title:p.title,tabId:p.id,capabilities:caps})}
+    if(u.pathname==='/browser/tabs'&&req.method==='GET')return send(req,res,200,{ok:true,tabs:await tabList()});
+    if(u.pathname==='/browser/tab/new'&&req.method==='POST'){const b=await body(req);const p=await createTab(validNavigation(String(b.url||'about:blank')));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'New tab',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/switch'&&req.method==='POST'){const b=await body(req);const p=await activateTab(String(b.id||''));return send(req,res,200,{ok:true,tab:{id:p.id,title:p.title||'',url:p.url||'',active:true}})}
+    if(u.pathname==='/browser/tab/close'&&req.method==='POST'){const b=await body(req);await closeTab(String(b.id||''));return send(req,res,200,{ok:true,tabs:await tabList()})}
+    if(u.pathname==='/browser/navigate'&&req.method==='POST'){const b=await body(req);await action({type:'navigate',url:b.url});return send(req,res,200,{ok:true})}
+    if(u.pathname==='/browser/snapshot'&&req.method==='GET')return send(req,res,200,await snapshot());
+    if(u.pathname==='/browser/screenshot'&&req.method==='GET')return send(req,res,200,await screenshot());
+    if(u.pathname==='/browser/downloads'&&req.method==='GET')return send(req,res,200,{ok:true,downloads:listDownloads()});
+    if(u.pathname==='/workflow/drive-upload'&&req.method==='POST'){const b=await body(req);return send(req,res,200,await uploadRenderedToDrive(b));}
+    if(u.pathname==='/__qa/load-html'&&req.method==='POST'&&process.env.AETHEX_BRIDGE_QA==='1'){const b=await body(req);return send(req,res,200,await qaLoadHtml(b.html))}
+    if(u.pathname==='/browser/action'&&req.method==='POST'){const b=await body(req);try{return send(req,res,200,await action(b))}catch(e){return send(req,res,e.code==='CONFIRMATION_REQUIRED'?409:400,{error:e.message,code:e.code||'ACTION_FAILED'})}}
+    if(u.pathname==='/browser/close'&&req.method==='POST')return send(req,res,200,await closeBrowser());
+    return send(req,res,404,{error:'Not found'});
+  }catch(e){return send(req,res,500,{error:e.message||'Bridge failure'},true)}
+});
+server.listen(PORT,HOST,()=>{
+  console.log('\nAethex Local Bridge');
+  console.log('-------------------');
+  console.log(`Listening only on http://${HOST}:${PORT}`);
+  console.log(`Pairing token: ${PAIR_TOKEN}`);
+  console.log('Paste this token into Aethex Flow → Connectors & Extensions → Local Browser Bridge.');
+  console.log('The token and paired session expire when this bridge process stops.\n');
+});
+process.on('SIGINT',async()=>{await closeBrowser();process.exit(0)});
+,'MP4']);if(!cloud?.ok)throw new Error('Download dialog opened but Cloud Video was not found.');
+  const file=await waitForNewDownload(before);
+  return {ok:true,source:'streamyard',download:{name:file.name,size:file.size,modifiedAt:file.modifiedAt}};
+}
+
 async function qaLoadHtml(html){if(process.env.AETHEX_BRIDGE_QA!=='1')throw new Error('Not found');const c=await client();const t=await c.cmd('Page.getFrameTree');const frameId=t?.frameTree?.frame?.id;if(!frameId)throw new Error('QA frame unavailable');await c.cmd('Page.setDocumentContent',{frameId,html:String(html||'').slice(0,200000)});await new Promise(r=>setTimeout(r,120));return {ok:true}}
 async function closeBrowser(){try{cdp?.close()}catch{}cdp=null;cdpTargetId='';activeTargetId='';if(browserProc){try{browserProc.kill()}catch{}browserProc=null}return {ok:true}}
 
