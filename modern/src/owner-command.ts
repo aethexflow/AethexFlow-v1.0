@@ -13,7 +13,7 @@ export function renderOwnerCommand(root: HTMLElement){
     <article class="panel ops-card"><h2>Live Preview</h2><div id="opsSummary" class="status">Checking owner session and backend status…</div><div id="opsChecks" class="ops-checks"></div></article>
     <article class="panel ops-card"><h2>Fix Center</h2><p class="status">Controlled repairs only. Risky actions require owner session + confirmation + audit log.</p><div id="opsFixes" class="ops-list"></div></article>
     <article class="panel ops-card"><h2>Script Manager</h2><p class="status">No raw shell access. Each script uses a registered safe runner.</p><div id="opsScripts" class="ops-list"></div></article>
-    <article class="panel ops-card"><h2>Train AI</h2><p class="status">Knowledge candidates require owner approval before use in retrieval.</p><form id="trainCandidate" class="stack"><label class="field"><span>Candidate note</span><textarea id="trainText" rows="4" placeholder="Paste owner rule, architecture note, failed approach, or verified workflow…"></textarea></label><button class="ghost">Save candidate</button><button class="ghost" type="button" id="importMasterPack">Import master knowledge pack</button><div id="trainStatus" class="status"></div></form></article>
+    <article class="panel ops-card"><h2>Train AI</h2><p class="status">Knowledge candidates require owner approval before use in retrieval.</p><form id="trainCandidate" class="stack"><label class="field"><span>Candidate note</span><textarea id="trainText" rows="4" placeholder="Paste owner rule, architecture note, failed approach, or verified workflow…"></textarea></label><button class="ghost">Save candidate</button><button class="ghost" type="button" id="importMasterPack">Import curated verified pack</button><div id="trainStatus" class="status"></div></form></article>
     <article class="panel ops-card" id="councilCard"><h2>Aethex Council</h2><p class="status">Owner-only bridge to the separately deployed private Aethex Council. No private Council kernel, memory or agent storage is included here. Status stays BLOCKED until HTTPS endpoint and server-side bridge key are configured.</p><div id="councilStatus" class="status">Checking bridge…</div><div class="row wrap"><button class="ghost" type="button" id="councilHealth">Health</button><button class="ghost" type="button" id="councilAgents">Agents</button><button class="ghost" type="button" id="councilMemory">Memory</button><button class="ghost" type="button" id="councilAutomation">Automation check</button></div><form id="councilCommand" class="stack"><label class="field"><span>Owner command</span><textarea id="councilPrompt" rows="4" placeholder="Dispatch a private Council instruction…"></textarea></label><button class="primary">Dispatch Council</button></form></article>
     ${aiChatPanelHtml('ownerOpsAi','Owner AI chat','Private owner AI chat for admin operations. Uses owner-only /api/owner-ai and does not expose Council secrets.')}
     ${connectorLightsPanelHtml('ownerConnectorLights','Owner connector lights')}
@@ -30,8 +30,8 @@ export function renderOwnerCommand(root: HTMLElement){
   });
   root.querySelector<HTMLButtonElement>('#importMasterPack')?.addEventListener('click', async()=>{
     const st=root.querySelector<HTMLElement>('#trainStatus')!;
-    st.textContent='Importing master knowledge pack…';
-    try{const r=await api.post('/api/ops/train/import-master',{confirm:true},30000);st.textContent=`Master pack imported: ${r.id||r.item?.id||'candidate created'}`;}
+    st.textContent='Importing curated verified pack…';
+    try{const r=await api.post('/api/ops/train/import-master',{confirm:true},30000);st.textContent=`Curated pack imported: ${r.id||r.item?.id||'candidate created'}`;}
     catch(err){st.textContent=(err as Error).message}
   });
   root.querySelector<HTMLButtonElement>('#councilHealth')?.addEventListener('click', async()=>void councilHealth(root));
