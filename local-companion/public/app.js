@@ -27,6 +27,21 @@ $('snapshot').onclick=async()=>{try{const s=await snapshot();say(`Current page: 
 $('upload').onclick=async()=>{const file=$('doc').files?.[0];if(!file){$('docsStatus').textContent='Select a .txt or .md file.';return}if(file.size>800000||!/\.(txt|md)$/i.test(file.name)){$('docsStatus').textContent='Only .txt/.md up to 800KB in this mini release.';return}try{const result=await api('/api/docs',{name:file.name,text:await file.text()});$('docsStatus').textContent=result.duplicate?'Already indexed (same hash).':`${result.name} indexed locally.`}catch(e){$('docsStatus').textContent=e.message}};
 async function lessons(){const d=await api('/api/lessons');const candidates=d.lessons.filter(x=>x.status==='candidate');$('candidateCount').textContent=`(${candidates.length})`;$('candidates').replaceChildren();if(!candidates.length){const s=document.createElement('div');s.className='hint';s.textContent='No unreviewed candidates.';$('candidates').append(s)}for(const lesson of candidates.slice(-10)){const div=document.createElement('div');div.className='candidate';const title=document.createElement('b');title.textContent=lesson.task;const evidence=document.createElement('small');evidence.textContent=lesson.evidence;const row=document.createElement('div');row.className='row';const detail=document.createElement('small');detail.textContent=lesson.steps.join(' → ');div.append(title,detail,evidence,row);for(const decision of ['approve','reject']){const b=document.createElement('button');b.className=decision;b.textContent=decision==='approve'?'Approve skill':'Reject';row.append(b);b.onclick=async()=>{try{await api('/api/lesson/decision',{id:lesson.id,decision});await lessons();say(`${decision==='approve'?'Approved':'Rejected'} candidate: ${lesson.task}. Model weights unchanged.`)}catch(e){say(e.message,'error')}}}$('candidates').append(div)}}
 $('mic').onclick=()=>{if(!confirm('Voice recognition can send microphone audio to your browser provider. Continue?'))return;const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('voiceStatus').textContent='This browser does not provide speech recognition. Type your command instead.';return}try{recognizer?.stop();recognizer=new R();recognizer.lang=$('language').value;recognizer.interimResults=false;recognizer.onresult=e=>{const transcript=e.results[e.results.length-1][0].transcript;$('voiceStatus').textContent=`Heard: ${transcript}`;submit(transcript)};recognizer.onerror=e=>$('voiceStatus').textContent=`Microphone/speech service: ${e.error}`;recognizer.start();$('voiceStatus').textContent='Listening…'}catch(e){$('voiceStatus').textContent=e.message}};
+
+async function renderLocalVideo(){
+ const sourcePath=$('videoPath').value.trim(),timestamps=$('videoTimestamps').value.trim(),globalChanges=$('videoChanges').value.trim(),btn=$('videoRender'),statusEl=$('videoStatus'),out=$('videoOutputs');
+ out.replaceChildren();
+ if(!sourcePath||!timestamps){statusEl.textContent='Source path aur timestamps required hain.';return}
+ btn.disabled=true;statusEl.textContent='Rendering locally… FFmpeg is running.';
+ try{
+  const r=await api('/api/video/local-render',{sourcePath,timestamps,globalChanges});
+  statusEl.textContent='Done · '+r.outputs.length+' clip(s) · '+r.outputDir;
+  for(const item of r.outputs){const d=document.createElement('div');d.className='candidate';const b=document.createElement('b');b.textContent=item.name;const s=document.createElement('small');s.textContent='QA: '+item.qa+' · '+item.start+'s → '+item.end+'s · '+item.path;d.append(b,s);out.append(d)}
+  say('Local video render complete. Output folder:\n'+r.outputDir+'\n\n'+r.outputs.map(x=>x.name+' · QA '+x.qa).join('\n'));
+ }catch(e){statusEl.textContent=e.message;say('Video render failed: '+e.message,'error')}finally{btn.disabled=false}
+}
+$('videoRender').onclick=renderLocalVideo;
+
 status();lessons().catch(()=>{});
 
 // Research records are attributable catalog data, not a trained belief or system instruction.
