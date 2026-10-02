@@ -556,18 +556,24 @@ function videoEditField(promptText:string,name:string){
     const stillActive = currentAccountScope() === requestAccountScope && state.messages === requestMessages && state.activeSessionId === requestSessionId && state.temporary === requestTemporary;
     if (stillActive) renderChat();
   };
+  const workflow=activeChatWorkflow();
   try {
-    const finalText = await aethexAskStream(promptText, history, outgoing, ctl.signal, delta => {
-      if (!streamed) { streamed = true; reply.content = ''; }
-      reply.content += delta;
-      if (!renderQueued) { renderQueued = true; requestAnimationFrame(flushStream); }
-    }, projectContext);
-    if (!streamed) reply.content = finalText;
-    else if (!reply.content.trim()) reply.content = finalText;
+    if(workflow===VIDEO_EDIT_WORKFLOW){
+      reply.content=await executeProfessionalVideoChat(promptText,text=>{reply.content=text;if(!renderQueued){renderQueued=true;requestAnimationFrame(flushStream);}},ctl.signal);
+    }else{
+      const finalText = await aethexAskStream(promptText, history, outgoing, ctl.signal, delta => {
+        if (!streamed) { streamed = true; reply.content = ''; }
+        reply.content += delta;
+        if (!renderQueued) { renderQueued = true; requestAnimationFrame(flushStream); }
+      }, projectContext);
+      if (!streamed) reply.content = finalText;
+      else if (!reply.content.trim()) reply.content = finalText;
+    }
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
       if (!reply.content || reply.content === 'Thinking…') reply.content = 'Stopped.';
-    } else reply.content = `AI unavailable: ${err instanceof Error ? err.message : String(err)}`;
+    } else if(workflow===VIDEO_EDIT_WORKFLOW) reply.content = `### Video workflow stopped\n\n${err instanceof Error ? err.message : String(err)}\n\nNo Drive success links are shown unless upload completion is confirmed.`;
+    else reply.content = `AI unavailable: ${err instanceof Error ? err.message : String(err)}`;
   } finally {
     if (activeReplyController === ctl) activeReplyController = null;
     if (activeReplyId === reply.id) activeReplyId = '';
