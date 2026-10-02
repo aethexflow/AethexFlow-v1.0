@@ -12,3 +12,4 @@ test('compound Urdu web-search prompt strips command terms',()=>{const p=interpr
 test('voice command with browser and named site navigates instead of blank launch',()=>{const p=interpret('Aethex browser pe youtube kholo');assert.equal(p.type,'navigate');assert.equal(p.args.url,'https://www.youtube.com')});
 
 test('basic local utilities route deterministically',()=>{const a=interpret('calculate 25% of 480');assert.equal(a.kind,'command');assert.equal(a.type,'calculate');assert.equal(a.args.expression,'25% of 480');const t=interpret('time batao');assert.equal(t.kind,'command');assert.equal(t.type,'local_time')});
+test('bare percent calculation routes locally',()=>{assert.equal(interpret('25% of 480').type,'calculate')});
