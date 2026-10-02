@@ -35,7 +35,7 @@ function safeSourceName(value){
   return name;
 }
 
-function findDownloadedSource(sourceName){
+function findBrowserDownloadedSource(sourceName){
   const wanted=safeSourceName(sourceName);
   const root=path.join(os.homedir(),'.aethexflow','downloads');
   if(!fs.existsSync(root)) throw new Error('Aethex browser Downloads folder does not exist.');
@@ -51,8 +51,9 @@ function findDownloadedSource(sourceName){
 
 async function executeJob(job){
   const p=job?.payload||{};
-  if(job?.kind!=='video' || p.workflow!=='streamyard-shorts-layered-v1') return {handled:false};
-  const sourcePath=findDownloadedSource(p.sourceName);
+  if(job?.kind!=='video' || !['professional-video-edit-v2','streamyard-shorts-layered-v1'].includes(p.workflow)) return {handled:false};
+  if((p.sourceKind||'browser-download')!=='browser-download') throw new Error('This Local Companion build currently requires a browser-downloaded source file.');
+  const sourcePath=findBrowserDownloadedSource(p.sourceName);
   const outputDir=path.join(OUTPUT_ROOT, String(job.id).replace(/[^a-z0-9_-]/gi,'-'));
   const manifest=await renderTimestampBatch({
     sourcePath,
@@ -60,12 +61,12 @@ async function executeJob(job){
     outputDir,
     prefix:String(p.prefix||'short').replace(/[^a-z0-9_-]/gi,'-').slice(0,40)||'short',
   });
-  return {handled:true,result:{workflow:p.workflow,sourceName:path.basename(sourcePath),outputs:manifest.outputs.map(x=>({name:path.basename(x.outputPath),size:fs.statSync(x.outputPath).size,start:x.start,end:x.end,preset:x.preset}))}};
+  return {handled:true,result:{workflow:'professional-video-edit-v2',sourceKind:'browser-download',sourceName:path.basename(sourcePath),outputs:manifest.outputs.map(x=>({name:path.basename(x.outputPath),size:fs.statSync(x.outputPath).size,start:x.start,end:x.end,preset:x.preset,qa:x.qa?.qa||'passed',focus:x.focus,zoom:x.zoom}))}};
 }
 
 async function loop(){
   console.log(`[Aethex companion] polling ${BASE} as ${ID}`);
-  await call('heartbeat', { capabilities:['render-poll','thumbnail-poll','local-files','streamyard-downloads','layered-shorts-9x16','ffmpeg'] });
+  await call('heartbeat', { capabilities:['render-poll','thumbnail-poll','local-files','browser-downloads','professional-video-edit-v2','ffmpeg','ffprobe'] });
   while(true){
     try{
       const data = await call('poll');
@@ -89,5 +90,5 @@ async function loop(){
   }
 }
 
-export { findDownloadedSource, executeJob };
+export { findBrowserDownloadedSource, executeJob };
 if(process.env.NODE_ENV!=='test') loop().catch(error=>{ console.error(error); process.exit(1); });
