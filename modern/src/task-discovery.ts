@@ -1,7 +1,7 @@
 /** Public, task-first discovery. These are shortcuts to existing routes, not new executable tools. */
 export type TaskLevel='everyday'|'work'|'advanced';
 export type TaskGroup='daily'|'creative'|'work'|'research'|'technical';
-export type TaskShortcut={id:string;title:string;description:string;level:TaskLevel;group:TaskGroup;keywords:string;path:'/chat'|'/image'|'/video'|'/tools'|'/projects'|'/library'|'/my-workspace';prompt?:string};
+export type TaskShortcut={id:string;title:string;description:string;level:TaskLevel;group:TaskGroup;keywords:string;path:'/chat'|'/image'|'/video'|'/tools'|'/projects'|'/library'|'/my-workspace';prompt?:string;workflow?:'video-edit'};
 export const taskShortcuts:readonly TaskShortcut[]=[
  {id:'question',title:'Understand something',description:'Plain-language explanation with follow-up questions',level:'everyday',group:'daily',keywords:'explain ask understand education learning',path:'/chat',prompt:'Explain this clearly and accurately: '},
  {id:'translate',title:'Translate or rewrite',description:'Translate or polish text without changing meaning',level:'everyday',group:'daily',keywords:'urdu english language rewrite translate',path:'/chat',prompt:'Translate or rewrite the following while preserving its meaning: '},
@@ -12,7 +12,7 @@ export const taskShortcuts:readonly TaskShortcut[]=[
  {id:'budget',title:'Organize a budget',description:'Draft a spending plan from numbers you choose to share',level:'everyday',group:'daily',keywords:'money expenses budget plan',path:'/chat',prompt:'Help me create a practical budget using these amounts: '},
  {id:'image',title:'Create or edit an image',description:'Existing Image Studio and opt-in Photopea editor',level:'everyday',group:'creative',keywords:'photo picture generate design psd thumbnail',path:'/image'},
  {id:'voice',title:'Prepare a voiceover',description:'Script and production guidance; provider availability varies',level:'work',group:'creative',keywords:'audio narration voice tts',path:'/chat',prompt:'Create a natural voiceover script for: '},
- {id:'video',title:'Edit a video',description:'Open existing Video Studio; actual outputs depend on available engines',level:'work',group:'creative',keywords:'video short clip captions',path:'/video'},
+ {id:'video',title:'Edit a video',description:'Open the professional chat-driven video workflow: choose source, give timestamps/changes, render, QA and upload to Drive',level:'work',group:'creative',keywords:'video short clip captions edit drive timestamps',path:'/chat',workflow:'video-edit'},
  {id:'thumbnail',title:'Plan a thumbnail',description:'Text, layout and image workflow',level:'work',group:'creative',keywords:'design thumbnail youtube photo',path:'/image'},
  {id:'social',title:'Create social media content',description:'Draft captions, formats and content variations',level:'work',group:'creative',keywords:'social instagram posts captions',path:'/chat',prompt:'Prepare platform-appropriate social media copy and variations for: '},
  {id:'meeting',title:'Summarize meeting notes',description:'Decisions, action items and open questions',level:'work',group:'work',keywords:'meeting action item notes',path:'/chat',prompt:'Summarize these meeting notes into decisions, owners and next actions: '},
@@ -24,7 +24,7 @@ export const taskShortcuts:readonly TaskShortcut[]=[
  {id:'website',title:'Check a website',description:'Existing public website health tool; not a full penetration test',level:'work',group:'research',keywords:'website seo performance audit security',path:'/tools'},
  {id:'youtube',title:'Review a YouTube channel',description:'Existing public-data YouTube audit',level:'work',group:'research',keywords:'youtube channel audit',path:'/tools'},
  {id:'shorts',title:'Create a Short or Reel',description:'Local 9:16 trim and export using Video Studio',level:'work',group:'creative',keywords:'shorts clips reel vertical trim',path:'/video'},
- {id:'timestamp-shorts',title:'Batch Shorts from timestamps',description:'Use the paired StreamYard workflow to download the latest 16:9 recording, create layered 9:16 MP4 clips from timestamp ranges, and upload them to Drive',level:'work',group:'creative',keywords:'timestamps streamyard batch shorts reels 16:9 9:16 drive upload layered crop',path:'/video'},
+ {id:'timestamp-shorts',title:'Batch Shorts from timestamps',description:'Choose any available source video, create professional QA-checked 9:16 MP4 clips from timestamp ranges, and upload them to Drive',level:'work',group:'creative',keywords:'timestamps batch shorts reels 16:9 9:16 drive upload layered crop',path:'/chat',workflow:'video-edit'},
  {id:'dub',title:'Dub a video with my translated audio',description:'Local dubbed track mixer, not neural voice generation',level:'work',group:'creative',keywords:'dub dubbing voice translated audio',path:'/video'},
  {id:'audio-safe',title:'Prepare licensed audio',description:'Rights-Safe Audio Studio',level:'work',group:'creative',keywords:'licensed audio clean wav rights',path:'/tools'},
  {id:'research',title:'Research a question',description:'Evidence-first research with source limitations',level:'work',group:'research',keywords:'web sources citations fact check',path:'/chat',prompt:'Research this question carefully and distinguish verified facts from assumptions: '},
