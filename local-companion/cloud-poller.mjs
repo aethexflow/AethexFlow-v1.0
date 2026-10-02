@@ -60,7 +60,7 @@ async function executeJob(job){
     outputDir,
     prefix:String(p.prefix||'short').replace(/[^a-z0-9_-]/gi,'-').slice(0,40)||'short',
   });
-  return {handled:true,result:{workflow:p.workflow,sourceName:path.basename(sourcePath),outputDir,outputs:manifest.outputs.map(x=>({outputPath:x.outputPath,start:x.start,end:x.end,preset:x.preset}))}};
+  return {handled:true,result:{workflow:p.workflow,sourceName:path.basename(sourcePath),outputs:manifest.outputs.map(x=>({name:path.basename(x.outputPath),size:fs.statSync(x.outputPath).size,start:x.start,end:x.end,preset:x.preset}))}};
 }
 
 async function loop(){
