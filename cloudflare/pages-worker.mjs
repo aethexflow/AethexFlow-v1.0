@@ -26,8 +26,8 @@ async function serveAsset(req,env,url){
   return secureAssetResponse(r,url);
 }
 function cfg(env){
-  const base=String(env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL||'').replace(/\/$/,'');
-  const key=String(env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'');
+  const base=String(env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL||'https://rdwjmyoqtyjlwjujofir.supabase.co').replace(/\/$/,'');
+  const key=String(env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'sb_publishable_5ocWy82gJ0DJTaoNOIqAyg_3axAWykA');
   if(!/^https:\/\/[-a-z0-9]+\.supabase\.co$/i.test(base)||!key)return null;
   return {base,key};
 }
