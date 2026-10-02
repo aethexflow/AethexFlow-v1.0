@@ -1,4 +1,4 @@
-name: AethexFlow AI source QA
+name: AethexFlow Cloudflare source QA
 on:
   push:
   pull_request:
@@ -17,7 +17,11 @@ jobs:
         run: npm ci
       - name: TypeScript check
         run: npm run check
-      - name: Test and build
+      - name: Full source tests
         run: npm test
-      - name: Reproducible clean build
-        run: npm run qa:netlify-clean
+      - name: Build Cloudflare Pages package
+        run: npm run build:cloudflare
+      - name: Validate Cloudflare Worker syntax
+        run: node --check cloudflare/pages-worker.mjs
+      - name: Verify Cloudflare advanced-mode worker was packaged
+        run: test -f dist/_worker.js && test -f dist/cloudflare-gateway.json
