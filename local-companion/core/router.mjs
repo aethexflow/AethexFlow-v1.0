@@ -6,7 +6,7 @@ const safeUrl=(raw)=>{if(raw==='about:blank')return raw;let u;try{u=new URL(raw)
 export function interpret(raw){const text=String(raw||'').normalize('NFKC').trim().slice(0,3000),s=text.toLowerCase();const classification=predict(text);const result=(type,args={},note='')=>({kind:'command',type,args,note,classification});if(!text)return{kind:'help',message:'Aap kya karwana chahte hain?',classification};
 if(/^(stop|cancel|ruk jao|بس کرو|رک جاؤ|توقف)$/i.test(s))return result('stop');
 const calcPrefix=text.match(/^(?:calculate|calc|hisab|hisaab|calculate karo|hisab karo|حساب|احسب)\s+(.+)$/i);
-const calcBare=/^[\s\d.+\-*/^()%]+$/.test(text)&&/[\d)]\s*[-+*/^%]\s*[\d(]/.test(text);
+const calcBare=(/^[\s\d.+\-*/^()%]+$/.test(text)&&/[\d)]\s*[-+*/^%]\s*[\d(]/.test(text))||/^\s*\d+(?:\.\d+)?\s*%\s*(?:of|ka)\s*\d+(?:\.\d+)?\s*$/i.test(text);
 if(calcPrefix||calcBare)return result('calculate',{expression:(calcPrefix?.[1]||text).trim()});
 if(/^(?:what(?:'s| is)?\s+)?(?:the\s+)?(?:time|date|day)(?:\s+now|\s+today)?\??$|^(?:time|date|day)\s+(?:btao|batao|bta do)|وقت|تاریخ|آج کون سا دن/i.test(s))return result('local_time');
 
