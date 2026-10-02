@@ -1,6 +1,7 @@
 const CONNECTORS_DISABLED = true;
 const { safety }=require('./_safety-cjs');
 const L=require('./connector-lib');
+const A=require('./_connector-approval');
 
 function safeText(v,max=200000){return String(v??'').slice(0,max)}
 function oneLine(v,max=120){return String(v??'').replace(/[\r\n]+/g,' ').slice(0,max)}
@@ -24,6 +25,16 @@ async function google(action,params,s){
     const id=encodeURIComponent(params.id||'');if(!id)throw new Error('Drive file id required');const meta=await textOrJson(await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,name,mimeType,modifiedTime,size,webViewLink`,{headers:H}));
     let url=`https://www.googleapis.com/drive/v3/files/${id}?alt=media`;if(meta.mimeType==='application/vnd.google-apps.document')url=`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text%2Fplain`;else if(meta.mimeType==='application/vnd.google-apps.spreadsheet')url=`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text%2Fcsv`;else if(meta.mimeType==='application/vnd.google-apps.presentation')url=`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text%2Fplain`;
     const r=await fetch(url,{headers:H});if(!r.ok)throw new Error(`Drive read failed: ${r.status}`);return {item:meta,content:safeText(await r.text())};
+  }
+  if(action==='begin_video_upload'){
+    const name=oneLine(params.name||'AethexFlow-short.mp4',220),mimeType=String(params.mimeType||'video/mp4').slice(0,120),size=Math.max(1,Number(params.size)||0);
+    if(!/\.mp4$/i.test(name))throw new Error('Drive video upload requires an MP4 filename.');
+    if(size>5*1024*1024*1024)throw new Error('Drive video upload is limited to 5 GB per file in this workflow.');
+    const meta={name,mimeType};if(params.folderId)meta.parents=[String(params.folderId).slice(0,180)];
+    const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink',{method:'POST',headers:{...H,'content-type':'application/json; charset=UTF-8','X-Upload-Content-Type':mimeType,'X-Upload-Content-Length':String(size)},body:JSON.stringify(meta)});
+    if(!r.ok){const d=await r.text();throw new Error('Drive resumable upload session failed: '+r.status+' '+d.slice(0,300));}
+    const uploadUrl=r.headers.get('location');if(!uploadUrl)throw new Error('Drive did not return a resumable upload URL.');
+    return {upload:{uploadUrl,name,mimeType,size}};
   }
   if(action==='upload_text'){
     requireConfirm(params,'Drive upload'); const name=oneLine(params.name||'AethexFlow note.txt');const body=safeText(params.content||'',500000);const boundary='ax'+Date.now();const multipart=`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,mimeType:'text/plain'})}\r\n--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${body}\r\n--${boundary}--`;
@@ -101,6 +112,6 @@ const safetyState=await safety('connectors');if(!safetyState.allowed)return L.js
   if(event.httpMethod!=='POST')return L.json(405,{error:'POST only'});
   let b={};try{b=JSON.parse(event.body||'{}')}catch{return L.json(400,{error:'Invalid JSON'})}
   const p=String(b.provider||''),action=String(b.action||'list'),params=b.params||{};if(!L.PROVIDERS.includes(p))return L.json(400,{error:'Unsupported connector'});
-  if(L.PROVIDER_META[p]?.writeActions?.includes(action))return L.json(409,{ok:false,code:'ACTION_APPROVAL_NOT_IMPLEMENTED',error:'Connected-service writes are paused pending a server-issued, one-use action approval token.'});
+  if(L.PROVIDER_META[p]?.writeActions?.includes(action)){const approved=await A.consume(event,b.approvalToken,p,action,params);if(!approved)return L.json(409,{ok:false,code:'ACTION_APPROVAL_REQUIRED',error:'A valid one-use approval token is required for this connected-service write.'});params.confirm=true;}
   try{const rr=await authSession(event,p);const result=await HANDLERS[p](action,params,rr.session);return L.json(200,{ok:true,provider:p,action,...result})}catch(e){return L.json(e.status||500,{error:e.status===401?'Connector is not connected for this account.':'Connector action failed.',provider:p,action})}
 };
