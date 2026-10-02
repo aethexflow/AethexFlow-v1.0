@@ -8,21 +8,24 @@
     "positioning": "AI workspace for research, creation, analysis and focused tools"
   },
   "production": {
-    "hosting": "Netlify",
+    "hosting": "Cloudflare Pages advanced mode",
     "repository": "aethexflow/AethexFlow-v1.0",
-    "branch": "main",
-    "verified_deployed_commit": "adee2570edc9e318057e99206db7badfada1134b",
-    "current_source_head_at_audit": "1d7ee7d5abb19d320dd414bdaad0be140f4b1565",
-    "supabase_project_ref": "rdwjmyoqtyjlwjujofir"
+    "source_branch": "main",
+    "live_observed_release": "2026.9.16-rc12-online-memory-staging",
+    "live_observed_commit_label": "local",
+    "live_observed_built_at": "2026-10-02T04:25:18.798Z",
+    "cloudflare_target_source_branch": "phase1-cloudflare-native-core",
+    "supabase_project_ref": "rdwjmyoqtyjlwjujofir",
+    "architecture": "Cloudflare application worker + Supabase Auth/RLS + optional Cloudflare Workers AI binding"
   },
   "auth": {
-    "current_authority": "AethexFlow custom account store and signed same-origin sessions",
-    "supabase_auth_status": "not the current public account authority",
-    "email_verification": "implemented; production runtime flag must be checked before claiming it is enforced"
+    "current_authority": "Supabase Auth through the Cloudflare application adapter",
+    "signup_bootstrap": "Supabase trigger creates profile, personal workspace, owner membership and default settings",
+    "google_login_status": "not enabled in Cloudflare-native Phase 1 adapter"
   },
   "data_boundaries": {
     "production_database": "rdwjmyoqtyjlwjujofir",
     "secondary_nonproduction_database": "unvszsianxnslefjvfrw",
-    "secrets": "server-side only; never include real credentials in training or public datasets"
+    "secrets": "Cloudflare secrets/bindings and Supabase server-managed auth; never include real secret credentials in training/public datasets"
   }
 }
