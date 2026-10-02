@@ -10,11 +10,12 @@
     {
       "id": "chat",
       "label": "AI chat",
-      "status": "verified_source",
+      "status": "implemented_needs_live_cloudflare_verify",
       "evidence": [
-        "modern/src/app.ts",
-        "netlify/functions/ai.js"
-      ]
+        "cloudflare/pages-worker.mjs",
+        "modern/src/api.ts"
+      ],
+      "notes": "Cloudflare Workers AI binding AI required."
     },
     {
       "id": "research",
@@ -27,19 +28,23 @@
     {
       "id": "tools",
       "label": "Focused tool registry and runner",
-      "status": "verified_live",
+      "status": "implemented_needs_live_cloudflare_verify",
       "evidence": [
-        "Netlify production deploy includes tool-runner and tools-registry"
-      ]
+        "cloudflare/pages-worker.mjs",
+        "modern/src/tools.ts",
+        "site/data/ai-tools.json"
+      ],
+      "notes": "Registry and Website Health Cloudflare adapter implemented; unsupported server tools are disabled."
     },
     {
       "id": "image",
       "label": "Image generation/editing",
-      "status": "configured_not_runtime_verified",
+      "status": "implemented_needs_live_cloudflare_verify",
       "evidence": [
-        "modern/src/image.ts",
-        "netlify/functions/image-generation.js"
-      ]
+        "cloudflare/pages-worker.mjs",
+        "modern/src/image.ts"
+      ],
+      "notes": "Text-to-image and reference img2img use Workers AI when AI binding is present."
     },
     {
       "id": "video",
@@ -53,11 +58,12 @@
     {
       "id": "connectors",
       "label": "OAuth connectors",
-      "status": "configured_not_runtime_verified",
+      "status": "not_cloudflare_migrated",
       "evidence": [
         "modern/src/connectors.ts",
         "netlify/functions/connector-lib.js"
-      ]
+      ],
+      "notes": "Do not present legacy connector adapters as available in the Cloudflare-native release."
     },
     {
       "id": "projects",
@@ -90,10 +96,13 @@
     {
       "id": "automations",
       "label": "Scheduled automation framework",
-      "status": "verified_live",
+      "status": "draft_storage_ready",
       "evidence": [
-        "Netlify production deploy includes automation-scheduler"
-      ]
+        "cloudflare/pages-worker.mjs",
+        "public.aethex_automation_jobs"
+      ],
+      "notes": "Create/list/delete schedule drafts works; background scheduler execution is not yet enabled."
     }
-  ]
+  ],
+  "generated_at": "2026-10-02"
 }
