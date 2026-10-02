@@ -1,8 +1,10 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {renderTimestampBatch} from './core/shorts-pipeline.mjs';
 import {interpret} from './core/router.mjs';
 import {getResearchCatalog,searchResearch,researchContext} from './core/research.mjs';
 const ROOT=path.dirname(fileURLToPath(import.meta.url)),PORT=Number(process.env.AETHEX_MINI_PORT||47800),HOST='127.0.0.1';
@@ -12,12 +14,30 @@ const POLICY=fs.readFileSync(path.join(ROOT,'knowledge/OPERATING_POLICY.md'),'ut
 const RECIPES=JSON.parse(fs.readFileSync(path.join(ROOT,'knowledge/task-recipes-reference.json'),'utf8'));
 const DATA=path.join(ROOT,'data');fs.mkdirSync(DATA,{recursive:true,mode:0o700});
 const SKILLS=path.join(DATA,'skills.json'),DOCS=path.join(DATA,'documents.json');
+const LOCAL_VIDEO_OUTPUT_ROOT=path.join(os.homedir(),'AethexFlow','outputs');
 const load=(file)=>{try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return[]}};
 const atomic=(file,value)=>{const tmp=path.join(DATA,`.${path.basename(file)}.${crypto.randomUUID()}.tmp`);fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);};
 const secretish=s=>/(?:\bsk-[a-z0-9_-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|access[_ -]?token|password|secret|cookie)\s*[:=]\s*\S{7,})/i.test(s);
 const reply=(res,status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(obj))};
 async function parse(req,limit=1150000){if(!String(req.headers['content-type']||'').startsWith('application/json'))throw Object.assign(new Error('JSON required'),{status:415});let bufs=[],size=0;for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(new Error('Request too large'),{status:413});bufs.push(chunk)}try{return JSON.parse(Buffer.concat(bufs).toString('utf8'))}catch{throw Object.assign(new Error('Invalid JSON'),{status:400})}}
 function auth(req){const origin=req.headers.origin;const expected=`http://127.0.0.1:${PORT}`;return origin===expected&&req.headers['sec-fetch-site']!=='cross-site'&&req.headers['content-type']?.startsWith('application/json')}
+function localVideoSource(value){
+ const raw=String(value||'').trim();
+ if(!raw)throw Object.assign(new Error('Local video path is required.'),{status:400});
+ if(!path.isAbsolute(raw))throw Object.assign(new Error('Use a full local video path, for example C:\\Videos\\source.mp4'),{status:400});
+ const resolved=path.normalize(raw);
+ if(!/\\.(?:mp4|mov|m4v|webm|mkv)$/i.test(resolved))throw Object.assign(new Error('Supported source formats: MP4, MOV, M4V, WEBM, MKV.'),{status:400});
+ let st;try{st=fs.statSync(resolved)}catch{throw Object.assign(new Error('Video file not found at that path.'),{status:404})}
+ if(!st.isFile())throw Object.assign(new Error('Video path must point to a file.'),{status:400});
+ return resolved;
+}
+function localTimestampPayload(timestamps,globalChanges){
+ const global=String(globalChanges||'').trim();
+ const lines=String(timestamps||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ if(!lines.length)throw Object.assign(new Error('Add at least one timestamp range.'),{status:400});
+ return global?lines.map(line=>line+' | '+global).join('\\n'):lines.join('\\n');
+}
+
 const snippets=(query)=>{const terms=[...new Set(String(query||'').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[])].slice(0,20);return load(DOCS).map(d=>{const lower=d.text.toLowerCase();const score=terms.reduce((n,t)=>n+(lower.includes(t)?1:0),0);const pos=Math.max(0,terms.reduce((p,t)=>p>=0?p:lower.indexOf(t),-1));return{source:d.name,hash:d.hash,sourceKind:d.sourceKind||'user-document',paperId:d.paperId||null,page:d.page||null,sourceUrl:d.sourceUrl||null,score,excerpt:d.text.slice(pos>90?pos-90:0,(pos>90?pos-90:0)+1100)}}).filter(d=>d.score).sort((a,b)=>b.score-a.score).slice(0,3)};
 function recipeSearch(query){const words=[...new Set(String(query||'').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[])].slice(0,18);if(!words.length)return[];return RECIPES.tasks.map(t=>{const title=t.title.toLowerCase(),alias=t.aliases.join(' ').toLowerCase(),score=words.reduce((n,w)=>n+(title.includes(w)?3:0)+(alias.includes(w)?1:0),0);return{...t,score}}).filter(t=>t.score>=Math.max(3,words.length)).sort((a,b)=>b.score-a.score).slice(0,3).map(t=>({title:t.title,workflow:t.workflow,steps:t.steps.slice(0,7),requiredCapability:t.requiredCapability,approval:t.approval,readiness:'REFERENCE_ONLY'}));}
 function safeSkills(){return load(SKILLS).filter(x=>x.status==='approved').slice(-20).map(x=>({task:x.task,steps:x.steps,evidence:x.evidence,approvedAt:x.approvedAt}));}
@@ -36,6 +56,15 @@ const server=http.createServer(async(req,res)=>{try{if(req.headers.host!==`${HOS
  if(req.method==='GET'&&pathname.startsWith('/api/jobs/')){const id=pathname.split('/').pop();reply(res,200,await renderQueue('GET',`/v1/jobs/${encodeURIComponent(id)}`));return}
  if(req.method!=='POST'||!auth(req)){reply(res,403,{error:'Same-origin JSON request required'});return}
  const b=await parse(req,pathname.startsWith('/api/jobs/')?22_000_000:1_150_000);
+ if(pathname==='/api/video/local-render'){
+  const sourcePath=localVideoSource(b.sourcePath);
+  const timestamps=localTimestampPayload(b.timestamps,b.globalChanges);
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  const prefix=String(b.prefix||'dr-shola-short').replace(/[^a-z0-9_-]/gi,'-').slice(0,40)||'short';
+  const outputDir=path.join(LOCAL_VIDEO_OUTPUT_ROOT,stamp);
+  const result=await renderTimestampBatch({sourcePath,timestamps,outputDir,prefix});
+  reply(res,200,{ok:true,source:path.basename(sourcePath),outputDir,preset:result.preset,outputs:result.outputs.map(x=>({name:path.basename(x.outputPath),path:x.outputPath,start:x.start,end:x.end,qa:x.qa?.qa||'passed',focus:x.focus,zoom:x.zoom}))});return
+ }
  if(pathname==='/api/jobs/video'){reply(res,202,await renderQueue('POST','/v1/jobs/video',b));return}
  if(pathname==='/api/jobs/thumbnail'){reply(res,202,await renderQueue('POST','/v1/jobs/thumbnail',b));return}
  if(pathname==='/api/interpret'){reply(res,200,interpret(b.text));return}
