@@ -132,12 +132,15 @@ async function teamMembers(req){
   if(req.method==='GET'){
     const rr=await rest('aethex_workspace_members?select=workspace_id,user_id,role,created_at&workspace_id=eq.'+encodeURIComponent(ctx.workspace.id)+'&order=created_at.asc',ctx.session.access);
     const rows=rr.ok?await rr.json():[];
-    return json(200,{ok:true,workspace:{id:ctx.workspace.id,name:ctx.workspace.name,maxSeats:10},membership:{userId:ctx.membership.user_id,role:ctx.membership.role},members:rows.map(x=>({userId:x.user_id,role:x.role,joinedAt:x.created_at})),flags:{allowedBuilderRoles:['owner','admin','developer'],maxTeamMembersDefault:10,maxCustomToolsPerTeam:25},paymentGateway:{status:'off'}});
+    const ir=await rest('aethex_team_invites?select=id,invite_email,role,status,created_at&workspace_id=eq.'+encodeURIComponent(ctx.workspace.id)+'&order=created_at.desc',ctx.session.access),invites=ir.ok?await ir.json():[];
+    return json(200,{ok:true,workspace:{id:ctx.workspace.id,name:ctx.workspace.name,maxSeats:10},membership:{userId:ctx.membership.user_id,role:ctx.membership.role},members:rows.map(x=>({userId:x.user_id,role:x.role,joinedAt:x.created_at})),invites:invites.map(x=>({id:x.id,email:x.invite_email,role:x.role,status:x.status,createdAt:x.created_at})),flags:{allowedBuilderRoles:['owner','admin','developer'],maxTeamMembersDefault:10,maxCustomToolsPerTeam:25},paymentGateway:{status:'off'}});
   }
   if(req.method==='POST'){
-    const body=await req.json().catch(()=>({}));
-    const rr=await rest('rpc/aethex_add_workspace_member_by_email',ctx.session.access,{method:'POST',headers:{prefer:'return=representation'},body:JSON.stringify({target_workspace_id:ctx.workspace.id,target_email:String(body.email||''),target_role:String(body.role||'viewer')})});
-    const d=await rr.json().catch(()=>({}));return rr.ok?json(200,{ok:true,member:d}):json(rr.status,{ok:false,error:d.message||'Could not add team member.'});
+    const body=await req.json().catch(()=>({})),email=String(body.email||'').trim().toLowerCase(),role=['viewer','developer','admin'].includes(String(body.role))?String(body.role):'viewer';
+    if(!email||!email.includes('@'))return json(400,{ok:false,error:'Enter a valid email address.'});
+    const payload={workspace_id:ctx.workspace.id,invited_by:ctx.session.user.id,invite_email:email,role,status:'pending'};
+    const rr=await rest('aethex_team_invites?on_conflict=workspace_id,invite_email',ctx.session.access,{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(payload)});
+    const d=await rr.json().catch(()=>[]);return rr.ok?json(200,{ok:true,invite:d?.[0]||payload,message:'Invitation recorded. The invited account can be connected after sign-in.'}):json(rr.status,{ok:false,error:d.message||'Could not create team invitation.'});
   }
   return json(405,{ok:false,error:'Method not allowed.'});
 }
