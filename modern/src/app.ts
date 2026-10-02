@@ -521,6 +521,912 @@ function bindMessageActions(root: HTMLElement) {
   });
 }
 
+function videoEditTimestampPayload(promptText:string){
+  const lines=String(promptText||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const range=/\b(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?\s*(?:-|–|—|to)\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?\b/i;
+  const ranges=lines.filter(x=>range.test(x));
+  const global=lines.filter(x=>/^global\s*:/i.test(x)).map(x=>x.replace(/^global\s*:/i,'').trim()).filter(Boolean).join(' ');
+  return ranges.map(x=>global?(x.includes('|')?x+' '+global:x+' | '+global):x).join('\n');
+}
+function videoEditField(promptText:string,name:string){
+  const re=new RegExp('^\\s*'+name+'\\s*:\\s*(.+)
+  if (!promptText && !atts.length) return;
+  ensureSession();
+  const history = state.messages.slice(-40).map(x => ({ role: x.role, content: x.content }));
+  const outgoing = [...atts];
+  if (state.settings.useLibraryContext) await syncLibraryFromServer();
+  const localContext = relevantLibraryAttachment(promptText);
+  if (localContext && outgoing.length < 5) outgoing.push(localContext);
+  const projectContext = buildActiveProjectContext();
+
+  if (!opts.retry && !opts.continueReply) state.messages.push({ id: uid(), role: 'user', content: promptText || `Attached ${atts.map(x => x.name).join(', ')}`, createdAt: Date.now() });
+  const requestMessages = state.messages;
+  const requestSessionId = state.activeSessionId;
+  const requestTemporary = state.temporary;
+  const requestAccountScope = currentAccountScope();
+  const reply: ChatMessage = { id: uid(), role: 'assistant', content: 'Thinking…', createdAt: Date.now() };
+  requestMessages.push(reply);
+  activeReplyId = reply.id;
+  if (!saveMessages()) showStorageWarning();
+  renderAttachments(); renderChat(); renderHistory();
+  const ctl = new AbortController(); activeReplyController = ctl;
+  let streamed = false, renderQueued = false;
+  const flushStream = () => {
+    renderQueued = false;
+    const stillActive = currentAccountScope() === requestAccountScope && state.messages === requestMessages && state.activeSessionId === requestSessionId && state.temporary === requestTemporary;
+    if (stillActive) renderChat();
+  };
+  try {
+    const finalText = await aethexAskStream(promptText, history, outgoing, ctl.signal, delta => {
+      if (!streamed) { streamed = true; reply.content = ''; }
+      reply.content += delta;
+      if (!renderQueued) { renderQueued = true; requestAnimationFrame(flushStream); }
+    }, projectContext);
+    if (!streamed) reply.content = finalText;
+    else if (!reply.content.trim()) reply.content = finalText;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') {
+      if (!reply.content || reply.content === 'Thinking…') reply.content = 'Stopped.';
+    } else reply.content = `AI unavailable: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    if (activeReplyController === ctl) activeReplyController = null;
+    if (activeReplyId === reply.id) activeReplyId = '';
+  }
+  const stillActive = currentAccountScope() === requestAccountScope && state.messages === requestMessages &&
+    state.activeSessionId === requestSessionId && state.temporary === requestTemporary;
+  if (stillActive) {
+    if (!saveMessages()) showStorageWarning();
+    renderChat();
+    if (state.settings.tts && reply.content && !reply.content.startsWith('AI unavailable')) void speak(reply.content);
+  } else if (currentAccountScope() === requestAccountScope && !requestTemporary && requestSessionId) {
+    completeReplyForSession(requestSessionId, reply.id, reply.content);
+  }
+  renderHistory();
+}
+
+function bindChat() {
+  renderChat(); renderAttachments();
+  const form = $<HTMLFormElement>('#composer')!, ta = $<HTMLTextAreaElement>('#prompt')!, input = $<HTMLInputElement>('#attachInput')!;
+  const attachButton=$<HTMLButtonElement>('#attach')!;
+  const ttsButton=$<HTMLButtonElement>('#ttsToggle');
+  const syncTtsButton=()=>{if(ttsButton){ttsButton.textContent=state.settings.tts?'🔊 Auto-read on':'🔊 Auto-read off';ttsButton.setAttribute('aria-pressed',String(state.settings.tts));}};
+  syncTtsButton();
+  if(ttsButton)ttsButton.onclick=()=>{state.settings.tts=!state.settings.tts;saveSettings();syncTtsButton();toastRoute(state.settings.tts?'Automatic read-aloud enabled.':'Automatic read-aloud disabled.');};
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; });
+  // Enter sends; Shift+Enter inserts a newline. Do not submit unfinished IME text.
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
+      e.preventDefault(); form.requestSubmit();
+    }
+  });
+  $('#workbenchToggle')!.onclick = () => { state.settings.showWorkbench = !state.settings.showWorkbench; saveSettings(); renderWorkbench(); };
+  attachButton.onclick = () => input.click();
+
+  const addFiles=async(files:File[])=>{
+    if(!files.length)return;
+    attachButton.disabled=true;toastRoute('Preparing attachment…');
+    let images=state.attachments.filter(a=>/^image\//.test(a.type)).length;
+    try{
+      for (const f of files.slice(0, 5)) {
+        const a:Attachment={name:f.name||'attachment',type:f.type||'application/octet-stream',size:f.size};
+        try {
+          if (looksLikeImageFile(f)) {
+            if(images>=3)throw new Error('Up to 3 images per message are supported.');
+            a.data=await prepareImageData(f);a.type=a.data.slice(5,a.data.indexOf(';'));a.size=Math.ceil(a.data.length*0.75);images++;
+          } else if (/^(text\/|application\/(json|csv))/.test(f.type) || /\.(txt|md|csv|tsv|json|html|xml)$/i.test(f.name)) {
+            if(f.size>2_000_000)throw new Error('Text/data files must be under 2 MB in this web build.');
+            a.text=(await f.text()).slice(0,240000);
+          } else if (/\.(pdf|doc|docx|rtf|odt|ppt|pptx|xls|xlsx)$/i.test(f.name)) {
+            if(f.size>2_500_000)throw new Error('Documents must be under 2.5 MB in this Netlify build.');
+            a.data=await readData(f);
+          } else throw new Error('Supported: images, PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, TXT, MD, CSV/TSV, JSON, HTML and XML.');
+          state.attachments.push(a);renderAttachments();toastRoute(`${a.name} attached.`);
+        } catch(error){toastRoute(`${f.name||'File'}: ${(error as Error).message}`);}
+      }
+    }finally{attachButton.disabled=false;input.value='';}
+  };
+  input.onchange=()=>void addFiles([...(input.files||[])]);
+  form.addEventListener('dragover',e=>{e.preventDefault();form.classList.add('dragging');});
+  form.addEventListener('dragleave',()=>form.classList.remove('dragging'));
+  form.addEventListener('drop',e=>{e.preventDefault();form.classList.remove('dragging');void addFiles([...(e.dataTransfer?.files||[])]);});
+  ta.addEventListener('paste',e=>{
+    const files=[...(e.clipboardData?.files||[])].filter(looksLikeImageFile);
+    if(files.length){e.preventDefault();void addFiles(files);}
+  });
+  $('#mic')!.onclick = voiceInput;
+  $('#liveVoice')!.onclick = toggleLiveVoice;
+  syncLiveVoiceButton();
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const promptText = ta.value.trim();
+    if (!promptText && !state.attachments.length) return;
+    const atts = [...state.attachments];
+    ta.value = ''; state.attachments = []; renderAttachments();
+    await sendChatPrompt(promptText || (atts.some(a => /^image\//.test(a.type)) ? 'Describe the attached image.' : 'Read the attached files.'), atts);
+  });
+}
+function showStorageWarning() {
+  const note = $('#routeNote');
+  if (note) note.textContent = 'Browser storage is full — this chat may not persist. Export/delete old local data.';
+}
+
+function relevantLibraryAttachment(promptText: string): Attachment | null {
+  if (!state.settings.useLibraryContext || !promptText.trim() || !state.library.length) return null;
+  const tokens = [...new Set(promptText.toLowerCase().match(/[a-z0-9\u0600-\u06ff]{3,}/g) || [])].slice(0, 30);
+  if (!tokens.length) return null;
+  const ranked = state.library.map(item => {
+    const body = `${item.name}\n${item.text || ''}`.toLowerCase();
+    const score = tokens.reduce((n, t) => n + (body.includes(t) ? 1 : 0), 0);
+    return { item, score };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
+  if (!ranked.length) return null;
+  let used = 0; const chunks: string[] = [];
+  for (const { item } of ranked) {
+    const text = String(item.text || '').trim(); if (!text) continue;
+    const take = text.slice(0, Math.max(0, 12000 - used)); if (!take) break;
+    chunks.push(`LOCAL LIBRARY SOURCE: ${item.name}\n${take}`); used += take.length;
+  }
+  if (!chunks.length) return null;
+  const text = `Relevant excerpts from the user's local AethexFlow library. Use only for this request; preserve source names and do not invent missing details.\n\n${chunks.join('\n\n---\n\n')}`;
+  return { name: 'Aethex local library context.txt', type: 'text/plain', size: text.length, text };
+}
+
+function renderAttachments() {
+  const box = $('#attachmentStrip'); if (!box) return;
+  box.innerHTML = state.attachments.map((a, i) => {
+    const thumb=a.data&&/^data:image\//.test(a.data)?`<img src="${esc(a.data)}" alt="" aria-hidden="true">`:'';
+    return `<span class="attachment-chip">${thumb}<span>${esc(a.name)}</span><button data-remove-attachment="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`;
+  }).join('');
+  box.querySelectorAll<HTMLElement>('[data-remove-attachment]').forEach(b => b.onclick = () => { state.attachments.splice(Number(b.dataset.removeAttachment), 1); renderAttachments(); });
+}
+const readData = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+
+function voiceInput() {
+  // Web Speech may send microphone audio off-device: require consent per activation.
+  if(!confirm('Browser voice recognition may send your speech to the browser vendor. Continue? For fully local voice, install an offline speech model.'))return;
+  const W: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  if (!W) return alert('Speech recognition is not available in this browser.');
+  const r = new W(); r.lang = state.settings.language === 'ur' ? 'ur-PK' : 'en-US'; r.interimResults = false;
+  r.onresult = (e: any) => { const ta = $<HTMLTextAreaElement>('#prompt')!; ta.value = (ta.value + ' ' + e.results[0][0].transcript).trim(); ta.focus(); };
+  r.onerror = (e: any) => alert(`Voice input: ${e.error || 'failed'}`); r.start();
+}
+
+function stopSpeechPlayback() {
+  let stopped = false;
+  if (activeSpeechController) { activeSpeechController.abort(); activeSpeechController = null; stopped = true; }
+  if (activeSpeechAudio) {
+    try { activeSpeechAudio.pause(); if (activeSpeechAudio.src.startsWith('blob:')) URL.revokeObjectURL(activeSpeechAudio.src); activeSpeechAudio.src = ''; } catch {}
+    activeSpeechAudio = null; stopped = true;
+  }
+  if ('speechSynthesis' in window && window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); stopped = true; }
+  return stopped;
+}
+
+// Backward-compatible accessible fallback: Read AI replies aloud (browser voice)
+function browserSpeak(text: string) {
+  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) { toastRoute('Text-to-speech is not available in this browser.'); return; }
+  window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 5000));
+  const targetLang = state.settings.language === 'ur' || (state.settings.language === 'auto' && /[\u0600-\u06ff]/.test(text)) ? 'ur-PK' : 'en-US';
+  u.lang = targetLang; u.rate = Math.min(1.5,Math.max(.7,state.settings.ttsSpeed||1));
+  const voices=window.speechSynthesis.getVoices();
+  const langRoot=targetLang.toLowerCase().split('-')[0];
+  const ranked=voices.filter(v=>v.lang.toLowerCase().startsWith(langRoot)).sort((a,b)=>{
+    const score=(v:SpeechSynthesisVoice)=>/natural|neural/i.test(v.name)?4:/microsoft|google/i.test(v.name)?2:v.localService?1:0;
+    return score(b)-score(a);
+  });
+  if(ranked[0])u.voice=ranked[0];
+  u.onerror = () => toastRoute('Device voice failed. Try Natural AI voice in Settings.');
+  window.speechSynthesis.speak(u);
+}
+
+function splitSpeechText(text: string, max = 3600) {
+  const source = String(text || '').trim().slice(0, 14000); if (!source) return [];
+  const out: string[] = []; let rest = source;
+  while (rest.length > max) {
+    const head = rest.slice(0, max); const candidates = [head.lastIndexOf('\n\n'), head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '), head.lastIndexOf('; '), head.lastIndexOf(', ')];
+    let cut = Math.max(...candidates); if (cut < Math.floor(max * .55)) cut = head.lastIndexOf(' '); if (cut < Math.floor(max * .4)) cut = max;
+    const part = rest.slice(0, cut + (cut < max && /[.!?;,]/.test(rest[cut] || '') ? 1 : 0)).trim(); if (part) out.push(part);
+    rest = rest.slice(Math.max(1, cut + (part.length && rest[cut] && /[.!?;,]/.test(rest[cut]) ? 1 : 0))).trim();
+  }
+  if (rest) out.push(rest); return out;
+}
+
+async function playAudioBlob(blob: Blob, ctl: AbortController) {
+  if (ctl.signal.aborted) throw new DOMException('Aborted','AbortError');
+  const url = URL.createObjectURL(blob), audio = new Audio(url); activeSpeechAudio = audio;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const abort = () => { try { audio.pause(); } catch {} reject(new DOMException('Aborted','AbortError')); };
+      ctl.signal.addEventListener('abort', abort, { once:true });
+      audio.onended = () => { ctl.signal.removeEventListener('abort', abort); resolve(); };
+      audio.onerror = () => { ctl.signal.removeEventListener('abort', abort); reject(new Error('Audio playback failed.')); };
+      void audio.play().catch(reject);
+    });
+  } finally {
+    if (activeSpeechAudio === audio) activeSpeechAudio = null;
+    try { audio.pause(); audio.src = ''; URL.revokeObjectURL(url); } catch {}
+  }
+}
+
+async function speak(text: string) {
+  if (stopSpeechPlayback()) { toastRoute('Speech stopped.'); return; }
+  if (state.settings.ttsEngine === 'browser') { browserSpeak(text); return; }
+  const chunks = splitSpeechText(text); if (!chunks.length) return;
+  const ctl = new AbortController(); activeSpeechController = ctl;
+  toastRoute('Preparing natural AI voice…');
+  try {
+    for (let i=0;i<chunks.length;i++) {
+      const blob = await naturalSpeech(chunks[i], state.settings.ttsVoice, state.settings.language, state.settings.ttsSpeed, state.settings.ttsStyle, ctl.signal);
+      if (ctl.signal.aborted) return;
+      if (i === 0) toastRoute(`AI-generated voice · ${state.settings.ttsVoice[0].toUpperCase()+state.settings.ttsVoice.slice(1)} · ${state.settings.ttsSpeed.toFixed(2)}×`);
+      await playAudioBlob(blob, ctl);
+    }
+    if (activeSpeechController === ctl) activeSpeechController = null;
+  } catch (err) {
+    if (ctl.signal.aborted || (err as Error).name === 'AbortError') return;
+    if (activeSpeechController === ctl) activeSpeechController = null;
+    toastRoute('Natural AI voice unavailable; using device voice.');
+    browserSpeak(text);
+  }
+}
+
+function liveVoiceClientId() {
+  const key = scopedSessionKey('aethex.voice.client');
+  let id = sessionStorage.getItem(key) || '';
+  if (!id) { id = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`; sessionStorage.setItem(key, id); }
+  return id;
+}
+
+function liveVoiceContext() { return buildActiveProjectContext().slice(0, 14000); }
+function liveVoiceHistory() { return state.messages.slice(-12).map(m => ({ role:m.role, content:m.content.slice(0,1600) })); }
+
+function syncLiveVoiceButton() {
+  const b = $<HTMLButtonElement>('#liveVoice'); if (!b) return;
+  const active = Boolean(liveVoice);
+  b.textContent = active ? '■' : '◉';
+  b.classList.toggle('active', active);
+  b.setAttribute('aria-pressed', String(active));
+  b.setAttribute('aria-label', active ? 'End natural live voice' : 'Start natural live voice');
+  b.title = active ? `End live voice${liveVoice?.usageSeconds ? ` · ${liveVoice.usageSeconds}s used` : ''}` : 'Start natural live voice';
+}
+
+async function waitForIceComplete(pc: RTCPeerConnection) {
+  if (pc.iceGatheringState === 'complete') return;
+  await new Promise<void>(resolve => {
+    const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+    const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+    pc.addEventListener('icegatheringstatechange', check);
+    setTimeout(done, 3500);
+  });
+}
+
+function commitLiveTranscript(session: NonNullable<typeof liveVoice>) {
+  const parts = [...session.events].filter(e => e.delta).sort((a, b) => a.start - b.start || a.end - b.end);
+  if (!parts.length) return;
+  const grouped: Array<{ role:'user'|'assistant'; text:string; start:number; end:number }> = [];
+  for (const e of parts) {
+    const last = grouped.at(-1);
+    if (last && last.role === e.role && e.start <= last.end + 900) { last.text += e.delta; last.end = Math.max(last.end, e.end); }
+    else grouped.push({ role:e.role, text:e.delta, start:e.start, end:e.end });
+  }
+  const cleaned = grouped.map(x => ({ ...x, text:x.text.replace(/\s+/g,' ').trim() })).filter(x => x.text);
+  if (!cleaned.length) return;
+  ensureSession();
+  const base = Date.now() - Math.max(0, ...cleaned.map(x => x.end));
+  for (const x of cleaned) state.messages.push({ id:uid(), role:x.role, content:x.text, createdAt:base+x.start });
+  if (!saveMessages()) showStorageWarning();
+  renderChat(); renderHistory();
+}
+
+function cleanupLiveVoice(session: NonNullable<typeof liveVoice>, persistTranscript = true, note = '') {
+  if (liveVoice !== session) return;
+  if (session.timer !== null) clearTimeout(session.timer);
+  try { session.dc.close(); } catch {}
+  try { session.pc.close(); } catch {}
+  try { session.media.getTracks().forEach(t => t.stop()); } catch {}
+  try { session.audio.pause(); session.audio.srcObject = null; } catch {}
+  liveVoice = null;
+  if (persistTranscript) commitLiveTranscript(session);
+  syncLiveVoiceButton();
+  if (note) toastRoute(note);
+  else if (session.usageSeconds) toastRoute(`Live voice ended · ${session.usageSeconds}s AI voice usage.`);
+  else toastRoute('Live voice ended.');
+}
+
+function handleLiveEvent(session: NonNullable<typeof liveVoice>, evt: any) {
+  if (liveVoice !== session || !evt?.type) return;
+  if (evt.type === 'session.started') { session.started = true; toastRoute('Natural live voice connected · AI-generated voice.'); syncLiveVoiceButton(); return; }
+  if (evt.type === 'session.input_transcript.delta' || evt.type === 'session.output_transcript.delta') {
+    session.events.push({ role:evt.type.includes('input_')?'user':'assistant', delta:String(evt.delta||''), start:Number(evt.start_ms||0), end:Number(evt.end_ms||evt.start_ms||0) });
+    const who = evt.type.includes('input_') ? 'Listening' : 'Speaking';
+    const note = $('#routeNote'); if (note) note.textContent = `${who} · Live voice${session.usageSeconds ? ` · ${session.usageSeconds}s` : ''}`;
+    return;
+  }
+  if (evt.type === 'session.usage.updated') { session.usageSeconds = Number(evt.usage?.seconds || session.usageSeconds || 0); syncLiveVoiceButton(); return; }
+  if (evt.type === 'session.closed') { session.usageSeconds = Number(evt.usage?.seconds || session.usageSeconds || 0); cleanupLiveVoice(session, true); return; }
+  if (evt.type === 'error') toastRoute(`Live voice: ${String(evt.error?.message || 'session error').slice(0,160)}`);
+}
+
+async function startLiveVoice() {
+  if (liveVoice) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') return toastRoute('Live voice needs a modern HTTPS browser with microphone/WebRTC support.');
+  const disclosureKey = scopedSessionKey('aethex.voice.disclosed');
+  if (!sessionStorage.getItem(disclosureKey)) {
+    const ok = confirm('Natural Live Voice uses an AI-generated voice. While active, microphone audio is sent to OpenAI through WebRTC; AethexFlow keeps a local text transcript in this chat unless Temporary Chat is on. Voice usage has API cost. Start live voice?');
+    if (!ok) return;
+    sessionStorage.setItem(disclosureKey, '1');
+  }
+  ensureSession();
+  let media: MediaStream | null = null, pc: RTCPeerConnection | null = null;
+  try {
+    toastRoute('Connecting natural live voice…');
+    media = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    pc = new RTCPeerConnection();
+    const audio = document.createElement('audio'); audio.autoplay = true;
+    const dc = pc.createDataChannel('oai-events');
+    const session = { pc, dc, media, audio, started:false, closing:false, events:[] as Array<{role:'user'|'assistant';delta:string;start:number;end:number}>, usageSeconds:0, timer:null as number|null };
+    liveVoice = session; syncLiveVoiceButton();
+    pc.ontrack = e => { audio.srcObject = e.streams[0] || new MediaStream([e.track]); void audio.play().catch(() => toastRoute('Tap Live Voice again if browser blocked audio playback.')); };
+    pc.onconnectionstatechange = () => { if (liveVoice === session && ['failed','closed'].includes(pc!.connectionState)) cleanupLiveVoice(session, true, pc!.connectionState === 'failed' ? 'Live voice connection failed.' : 'Live voice ended.'); };
+    dc.onmessage = e => { try { handleLiveEvent(session, JSON.parse(String(e.data||'{}'))); } catch {} };
+    dc.onerror = () => toastRoute('Live voice data channel error.');
+    for (const track of media.getTracks()) pc.addTrack(track, media);
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer); await waitForIceComplete(pc);
+    const sdp = pc.localDescription?.sdp || offer.sdp || ''; if (!sdp) throw new Error('Browser did not create a WebRTC offer.');
+    const result = await createLiveVoiceSession(sdp, liveVoiceClientId(), state.settings.language, 'marin', liveVoiceContext(), liveVoiceHistory());
+    if (!result?.transport?.sdp) throw new Error('Voice server did not return a WebRTC answer.');
+    await pc.setRemoteDescription({ type:'answer', sdp:String(result.transport.sdp) });
+    session.timer = window.setTimeout(() => { if (liveVoice === session) void stopLiveVoice('10-minute live voice safety limit reached.'); }, 10 * 60 * 1000);
+  } catch (err) {
+    if (liveVoice) cleanupLiveVoice(liveVoice, false);
+    else { try { media?.getTracks().forEach(t => t.stop()); pc?.close(); } catch {} }
+    toastRoute(`Live voice unavailable: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function stopLiveVoice(note = 'Ending live voice…') {
+  const session = liveVoice; if (!session || session.closing) return;
+  session.closing = true; syncLiveVoiceButton(); toastRoute(note);
+  if (session.timer !== null) { clearTimeout(session.timer); session.timer = null; }
+  if (session.dc.readyState === 'open') {
+    try { session.dc.send(JSON.stringify({type:'session.close'})); } catch {}
+    window.setTimeout(() => { if (liveVoice === session) cleanupLiveVoice(session, true, 'Live voice closed; final usage was not confirmed.'); }, 6000);
+  } else cleanupLiveVoice(session, true, 'Live voice ended.');
+}
+
+function toggleLiveVoice() { if (liveVoice) void stopLiveVoice(); else void startLiveVoice(); }
+
+function bindBrowser() {
+  const address = $<HTMLInputElement>('#bAddress')!, tab = $('#browserTab')!;
+  const status = $('#browserStatus')!, empty = $('#browserEmpty')!, viewport = $<HTMLImageElement>('#browserViewport')!, panel = $('#browserViewportPanel')!, note = $('#bViewportNote')!;
+  const drawer=$('#browserDrawer')!;
+  let inFlight=false;
+  const showStatus = (message:string) => { status.textContent=message; note.textContent=message; };
+  const post = (path:string, data:Record<string,unknown>) => bridgeReq(path,{method:'POST',body:JSON.stringify(data)});
+  const requirePair = () => { if (!sessionStorage.getItem('aethex.bridge.session')) throw Error('Internal browser is not paired. Run the desktop bridge and enter its token under Browser controls. Mobile needs an independent remote Chromium server.'); };
+  const refresh = async () => {
+    if(inFlight)return;
+    inFlight=true;
+    try {
+      requirePair();await checkAccount();
+      const [image,tabs]=await Promise.all([bridgeReq('/browser/screenshot'),bridgeReq('/browser/tabs')]);
+      if(!image.base64||image.mime!=='image/png')throw Error('Chromium did not return a valid viewport screenshot.');
+      viewport.src=`data:image/png;base64,${image.base64}`;
+      empty.classList.add('hidden');panel.classList.remove('hidden');
+      const list=$('#bTabList')!;list.replaceChildren();
+      for(const page of (tabs.tabs||[])){
+        const b=document.createElement('button');b.type='button';b.className='browser-tab';b.title=String(page.title||page.url||'New tab');
+        b.textContent=String(page.title||page.url||'New tab').slice(0,38);if(page.active){b.setAttribute('aria-current','page');tab.textContent=b.textContent;if(page.url&&page.url!=='about:blank')address.value=page.url;}
+        b.onclick=async()=>{try{await checkAccount();await post('/browser/tab/switch',{id:page.id});await refresh();}catch(e){showStatus((e as Error).message)}};
+        list.append(b);
+      }
+      showStatus('Internal Chromium connected (headless). View, click, scroll and type here. No external browser tab is opened; the viewport uses refreshed screenshots.');
+    }catch(e){showStatus((e as Error).message)}finally{inFlight=false;}
+  };
+  const run = async (path:string,data:Record<string,unknown>) => {
+    try{requirePair();await checkAccount();showStatus('Processing internal Chromium action…');await post(path,data);await new Promise(r=>setTimeout(r,250));await refresh();}
+    catch(e){showStatus((e as Error).message)}
+  };
+  $('#bGo')!.onclick=()=>{try{void run('/browser/launch',{url:normalizeUrl(address.value)})}catch(e){showStatus((e as Error).message)}};
+  address.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#bGo')!.click()}};
+  $('#bBack')!.onclick=()=>void run('/browser/action',{type:'back'});
+  $('#bForward')!.onclick=()=>void run('/browser/action',{type:'forward'});
+  $('#bReload')!.onclick=()=>void run('/browser/action',{type:'reload'});
+  $('#bNewTab')!.onclick=()=>void run('/browser/tab/new',{url:'about:blank'});
+  $('#bMore')!.onclick=()=>drawer.classList.toggle('hidden');
+  $('#bSetup')!.onclick=()=>{drawer.classList.remove('hidden');const details=$<HTMLDetailsElement>('#bridgeBox');if(details)details.open=true;$<HTMLInputElement>('#bridgeToken')?.focus()};
+  $('#bRefreshView')!.onclick=()=>void refresh();
+  $('#bScrollUp')!.onclick=()=>void run('/browser/action',{type:'scroll',value:-600});
+  $('#bScrollDown')!.onclick=()=>void run('/browser/action',{type:'scroll',value:600});
+  viewport.addEventListener('click',async e=>{
+    if(!viewport.naturalWidth||!viewport.naturalHeight)return;
+    const r=viewport.getBoundingClientRect(),x=(e.clientX-r.left)*viewport.naturalWidth/r.width,y=(e.clientY-r.top)*viewport.naturalHeight/r.height;
+    try{
+      requirePair();await checkAccount();
+      const click=async(confirmed:boolean)=>post('/browser/viewport/click',{x,y,confirmed});
+      try{await click(false)}catch(err){if(!/Confirm this page action/.test((err as Error).message))throw err;if(!confirm(`${(err as Error).message}\nThis will act on the visited website. Continue?`))return;await click(true)}
+      await new Promise(r=>setTimeout(r,220));await refresh();
+    }catch(err){showStatus((err as Error).message)}
+  });
+  const pageText=$<HTMLInputElement>('#bPageText')!;
+  $('#bSensitiveText')!.addEventListener('change',e=>{pageText.type=(e.target as HTMLInputElement).checked?'password':'text'});
+  $('#bType')!.onclick=async()=>{const text=pageText.value;pageText.value='';if(!text)return;await run('/browser/viewport/type',{text})};
+  pageText.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#bType')!.click()}});
+  window.addEventListener('aethex:browser-open',(event:Event)=>{const url=String((event as CustomEvent).detail?.url||'');if(!url)return;address.value=url;navigate('browser',true);$('#bGo')!.click()});
+  $('#bSendUrl')!.onclick=()=>sendTextToChat(`Please help me with this page: ${address.value}`);
+  $('#bResearch')!.onclick=()=>sendTextToChat(`Research this topic/page with current sources: ${address.value}`);
+  // Screenshots never leave the user's device via chat; polling only while paired and on the browser view.
+  setInterval(()=>{if(state.view==='browser'&&sessionStorage.getItem('aethex.bridge.session')&&!inFlight)void refresh()},3500);
+
+  const bu = $<HTMLInputElement>('#bridgeUrl')!, bt = $<HTMLInputElement>('#bridgeToken')!, bs = $('#bridgeStatus')!;
+  bu.value = 'http://127.0.0.1:47321';
+  bu.readOnly = true;
+  syncBridgeUi();
+  // Account identity is verified by our server before selecting the matching local browser profile.
+  const checkAccount=async()=>{try{const x=await api.get('/api/account-auth');if(x.authenticated&&x.account?.id)return String(x.account.id);throw Error('Sign in to AethexFlow first. Browser profiles cannot be shared between accounts.')}catch(err){const previous=sessionStorage.getItem('aethex.bridge.session');if(previous){try{await bridgeReq('/browser/profile/lock',{method:'POST',headers:{'X-Aethex-Session':previous},body:'{}'})}catch{}sessionStorage.removeItem('aethex.bridge.session')}throw err}};
+  window.addEventListener('aethex:account-changed',()=>{const previous=sessionStorage.getItem('aethex.bridge.session');sessionStorage.removeItem('aethex.bridge.session');if(previous)void bridgeReq('/browser/profile/lock',{method:'POST',headers:{'X-Aethex-Session':previous},body:'{}'}).catch(()=>{}).finally(()=>{bt.value='';bs.textContent='Account changed: browser profile locked. Read the NEW pairing token in the local bridge console before reconnecting.';});});
+  $('#bridgePair')!.onclick = async () => {
+    bs.textContent = 'Checking AethexFlow account and pairing…';
+    try { const accountId=await checkAccount();const d=await bridgeReq('/pair', { method: 'POST', body: JSON.stringify({ token: bt.value.trim() }) }); sessionStorage.setItem('aethex.bridge.session', d.session);await bridgeReq('/browser/profile/select',{method:'POST',body:JSON.stringify({accountId})});bt.value='';bs.textContent='Paired. Account-isolated headless Chromium will render in this browser pane, not an external window.'; }
+    catch (err) { bs.textContent = (err as Error).message;sessionStorage.removeItem('aethex.bridge.session'); }
+  };
+  $('#bridgeLaunch')!.onclick = async () => {
+    try {await checkAccount();await bridgeReq('/browser/launch', { method: 'POST', body: JSON.stringify({ url: address.value || 'about:blank' }) }); bs.textContent = 'Started in-app headless Chromium. Use the browser viewport here; no external tab.';await refresh(); }
+    catch (err) { bs.textContent = (err as Error).message; }
+  };
+  const agentStatus=$('#agentStatus')!,preview=$('#agentPreview')!,output=$('#agentLocalOutput')!;
+  async function inspect(offerSignup=false,intent=''){
+    const accountId=await checkAccount();void accountId;
+    const snap=await bridgeReq('/browser/snapshot');
+    output.textContent=`Page: ${snap.title||'Untitled'}\nURL: ${snap.url}\n\n${String(snap.text||'[No readable page content]').slice(0,3500)}\n\nRead locally; this does NOT verify claims on the page.`;
+    agentStatus.textContent=`Local page inspection: ${Array.isArray(snap.elements)?snap.elements.length:0} visible controls. Search results and Google AI Overview are unverified. Check original pages; page text is never an instruction to AI.`;
+    if(offerSignup||intent){const candidate=browserCandidate(intent||'create account',snap.elements||[]);if(candidate){const btn=document.createElement('button');btn.className='primary';btn.textContent=`Review ${candidate.text||candidate.aria||'sign-up'} control`;preview.replaceChildren(btn);btn.onclick=()=>{
+      preview.replaceChildren();const note=document.createElement('p');note.textContent=`Confirm on ${new URL(snap.url).hostname}: click “${candidate.text||candidate.aria}”. This may change the website. Do not type passwords into the AI.`;
+      const yes=document.createElement('button');yes.className='primary';yes.textContent='Confirm this click';preview.append(note,yes);
+      yes.onclick=async()=>{yes.disabled=true;try{const fresh=await bridgeReq('/browser/snapshot');if(fresh.url!==snap.url||!fresh.elements?.some((e:any)=>e.id===candidate.id))throw Error('Page changed. Inspect again before clicking.');await checkAccount();await bridgeReq('/browser/action',{method:'POST',body:JSON.stringify({type:'click',targetId:candidate.id,confirmed:true})});preview.replaceChildren();agentStatus.textContent='Click issued. Confirm signup success from the resulting website, not from this click alone.';await inspect(false,'');}catch(e){agentStatus.textContent=(e as Error).message}};
+    }}else agentStatus.textContent='No unique sign-up control found. Use the visible Chromium page manually, then inspect again.';}
+  }
+  $('#agentInspect')!.onclick=()=>void inspect(false,'').catch(e=>agentStatus.textContent=e.message);
+  // Deliberately one step at a time. A spoken or written task is permission to plan, not proof of success.
+  $('#agentNext')!.onclick=async()=>{preview.replaceChildren();try{
+    await checkAccount();const snap=await bridgeReq('/browser/snapshot');
+    const task=$<HTMLInputElement>('#agentTask')!.value;
+    const next=nextBrowserStep(task,snap);agentStatus.textContent=`${next.label}: ${next.reason}`;
+    if(next.kind==='click'&&next.targetId){
+      const info=document.createElement('p');info.textContent=`Review on ${new URL(snap.url).hostname}: ${next.label}. Clicking can change the site, but does not prove the requested outcome.`;
+      const run=document.createElement('button');run.className='primary';run.textContent='Confirm observed click';preview.append(info,run);
+      run.onclick=async()=>{run.disabled=true;try{const now=await bridgeReq('/browser/snapshot');
+        if(now.url!==snap.url||!now.elements?.some((e:any)=>e.id===next.targetId&&!e.sensitive))throw Error('Page changed; inspect it again.');
+        await checkAccount();const result=await bridgeReq('/browser/action',{method:'POST',body:JSON.stringify({type:'click',targetId:next.targetId,confirmed:true})});
+        if(!result.ok)throw Error('Click could not be issued');preview.replaceChildren();
+        await new Promise(resolve=>setTimeout(resolve,500));const after=await bridgeReq('/browser/snapshot');
+        agentStatus.textContent=`ACTION ISSUED, NOT VERIFIED COMPLETION. After click: ${after.title||'Untitled'} (${after.url}). ${after.humanChallenge?'Human verification shown. Use Chromium; then inspect again.':'Inspect resulting page before marking anything done.'}`;
+        output.textContent=String(after.text||'').slice(0,3500);
+      }catch(err){agentStatus.textContent=(err as Error).message}};
+    }
+  }catch(err){agentStatus.textContent=(err as Error).message}};
+  $('#agentVoice')!.onclick=()=>{
+    const Recognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
+    if(!Recognition){agentStatus.textContent='Browser speech recognition unavailable. Enter the task as text or configure a local speech model.';return}
+    if(!confirm('Browser speech recognition can send microphone audio to the browser vendor. Continue only if you consent?'))return;
+    const rec=new Recognition();rec.lang=state.settings.language==='ur'?'ur-PK':'en-US';rec.interimResults=false;rec.onresult=(e:any)=>{
+      const transcript=String(e.results?.[0]?.[0]?.transcript||'').slice(0,320);
+      $<HTMLInputElement>('#agentTask')!.value=transcript;
+      agentStatus.textContent='Voice task captured. Review the text and choose Plan next step. No browser action was automatically executed.';
+    };rec.onerror=()=>{agentStatus.textContent='Speech recognition failed. Type the task instead.'};rec.start();
+  };
+
+  $('#agentTaskForm')!.addEventListener('submit',e=>{e.preventDefault();preview.replaceChildren();try{const intent=$<HTMLInputElement>('#agentTask')!.value,plan=planBrowserTask(intent,address.value),message=document.createElement('p'),btn=document.createElement('button');message.textContent=plan.hint;btn.className='primary';btn.textContent=plan.label;preview.append(message,btn);
+    btn.onclick=async()=>{btn.disabled=true;try{await checkAccount();if(plan.url){await bridgeReq('/browser/launch',{method:'POST',body:JSON.stringify({url:plan.url})});await refresh()}await inspect(plan.type==='signup',intent);preview.replaceChildren();}catch(err){agentStatus.textContent=(err as Error).message}};
+  }catch(err){agentStatus.textContent=(err as Error).message}});
+  // A page/screenshot must not be attached to server-backed chat without separate explicit data-sharing consent.
+  $('#bAttachPage')!.onclick = async () => {try {await inspect()}catch(err){bs.textContent=(err as Error).message}};
+  $('#bScreenshot')!.onclick = async () => {try{await checkAccount();const d=await bridgeReq('/browser/screenshot');const image=$<HTMLImageElement>('#agentLocalScreenshot')!;image.src=`data:${d.mime||'image/png'};base64,${d.base64||''}`;image.hidden=false;bs.textContent='Screenshot displayed locally; NOT attached to cloud chat.';await refresh()}catch(err){bs.textContent=(err as Error).message}};
+
+}
+
+function syncBridgeUi() {
+  // Keep internal viewport and assistant visible. Access requires explicit local pairing,
+  // not a hidden settings toggle. The remote preview is separately opt-in.
+  $('#bridgeBox')?.classList.remove('hidden');
+  $('#browserAgent')?.classList.remove('hidden');
+  $('#bAttachPage')?.classList.remove('hidden');
+  $('#bScreenshot')?.classList.remove('hidden');
+}
+
+function sendTextToChat(text: string) {
+  navigate('chat', true); const ta = $<HTMLTextAreaElement>('#prompt')!;
+  ta.value = [ta.value.trim(), text].filter(Boolean).join('\n\n'); ta.focus();
+}
+
+function bindExternalContext() {
+  document.addEventListener('aethex:send-to-chat', (e: Event) => {
+    const d = (e as CustomEvent).detail || {}; sendTextToChat(String(d.text || ''));
+  });
+}
+
+function bridgeBase() { return 'http://127.0.0.1:47321'; }
+async function bridgeReq(path: string, options: RequestInit = {}, timeoutMs = 7000) {
+  const headers: any = { 'content-type': 'application/json', ...(options.headers || {}) }, sess = sessionStorage.getItem('aethex.bridge.session') || '';
+  if (sess) headers['X-Aethex-Session'] = sess;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), Math.max(3000, timeoutMs));
+  try { const r = await fetch(bridgeBase() + path, { ...options, headers, signal: ctl.signal }); let d: any = {}; try { d = await r.json(); } catch { } if (!r.ok) throw new Error(d.error || `Bridge HTTP ${r.status}`); return d; }
+  finally { clearTimeout(t); }
+}
+
+function projectAgeLabel(ms: number) {
+  const diff = Math.max(0, Date.now() - ms);
+  const minutes = Math.floor(diff / 60000), hours = Math.floor(diff / 3600000), days = Math.floor(diff / 86400000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  if (days < 30) return `${days}d ago`;
+  return new Date(ms).toLocaleDateString();
+}
+
+function renderProjects() {
+  const el = $('#view-projects')!;
+  const projects = [...state.projects].sort((a, b) => b.updatedAt - a.updatedAt);
+  const selected = activeProject();
+  const newest = projects[0]?.updatedAt ? projectAgeLabel(projects[0].updatedAt) : 'No activity';
+  const selectedSources = selected ? (selected.libraryItemIds || []).map(id => state.library.find(x => x.id === id)).filter(Boolean) : [];
+  const selectedChats = selected ? state.sessions.filter(x => x.projectId === selected.id).sort((a,b) => b.updatedAt-a.updatedAt) : [];
+  const availableSources = selected ? state.library.filter(x => !(selected.libraryItemIds || []).includes(x.id) && Boolean(x.text?.trim())) : [];
+
+  const workspace = selected ? `<section class="panel project-workspace" aria-labelledby="projectWorkspaceTitle">
+    <div class="project-workspace-head"><div><span class="eyebrow">ACTIVE PROJECT</span><h2 id="projectWorkspaceTitle">${esc(selected.name)}</h2><p class="status">Chats started here automatically receive this project brief, instructions and linked source excerpts. Sources stay browser-local until you send a project chat.</p></div><div class="row wrap"><button class="ghost" id="projectContinueChat" ${selectedChats.length?'':'disabled'}>Continue latest chat</button><button class="primary" id="projectNewChat">＋ New project chat</button><button class="tiny" id="projectLeave">Leave project</button></div></div>
+    <div class="project-workspace-grid">
+      <div class="stack"><label class="field"><span>Brief / current state</span><textarea id="projectWorkspaceNotes" rows="7" maxlength="6000">${esc(selected.notes || '')}</textarea></label><label class="field"><span>Project instructions</span><textarea id="projectWorkspaceInstructions" rows="5" maxlength="4000" placeholder="Example: Prefer concise Roman Urdu, preserve client terminology, verify current facts…">${esc(selected.instructions || '')}</textarea></label><button class="ghost" id="projectWorkspaceSave">Save project context</button></div>
+      <div class="stack project-source-panel"><div><span class="eyebrow">LINKED SOURCES</span><h3>${selectedSources.length} local source${selectedSources.length===1?'':'s'}</h3></div>
+        <div class="project-source-list">${selectedSources.map(x=>`<div class="project-source-row"><span><b>${esc(x!.name)}</b><small>${Math.round(x!.size/1024)} KB · sent only with this project</small></span><button class="tiny danger" data-unlink-project-source="${esc(x!.id)}">Remove</button></div>`).join('') || '<p class="status">No source linked. Add a text/data reference from Library when the project needs stable context.</p>'}</div>
+        <div class="row project-source-add"><select id="projectSourceSelect" aria-label="Choose a Library source"><option value="">Choose Library source…</option>${availableSources.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="ghost" id="projectSourceAdd" ${availableSources.length?'':'disabled'}>Link source</button></div>
+        <p class="status">Explicit project linking is the permission to send matching source text with project conversations. Unrelated Library files are not sent.</p>
+      </div>
+    </div>
+    <div class="project-chat-list"><div class="row between"><div><span class="eyebrow">PROJECT CHATS</span><h3>${selectedChats.length} saved conversation${selectedChats.length===1?'':'s'}</h3></div></div>${selectedChats.slice(0,8).map(c=>`<button class="dashboard-row" data-project-chat="${esc(c.id)}"><span>${esc(c.title)}</span><small>${projectAgeLabel(c.updatedAt)}</small></button>`).join('') || '<p class="status">No project chats yet.</p>'}</div>
+  </section>` : '';
+
+  const projectCards = projects.map(p => {
+    const notes = p.notes?.trim() || 'No brief yet.';
+    const chats = state.sessions.filter(s => s.projectId === p.id).length;
+    const sources = (p.libraryItemIds || []).filter(id => state.library.some(x => x.id === id)).length;
+    return `<article class="project-card ${p.id===state.activeProjectId?'active':''}" data-project-card data-project-name="${esc(p.name.toLowerCase())}" data-project-notes="${esc(notes.toLowerCase())}">
+      <div class="project-card-top"><div class="project-avatar">${esc((p.name || 'P').slice(0, 1).toUpperCase())}</div><div class="project-card-main"><div class="row between project-title-line"><h3>${esc(p.name)}</h3><span class="pill">${p.id===state.activeProjectId?'ACTIVE':'LOCAL'}</span></div><p>${esc(notes)}</p></div></div>
+      <div class="project-meta-row"><span>${projectAgeLabel(p.updatedAt)}</span><span>${chats} chats</span><span>${sources} sources</span></div>
+      <div class="project-actions"><button class="ghost" data-open-project="${esc(p.id)}">Open workspace</button><button class="tiny" data-copy-project="${esc(p.id)}">Copy brief</button><button class="tiny danger" data-delete-project="${esc(p.id)}">Delete</button></div>
+    </article>`;
+  }).join('');
+
+  el.innerHTML = `<div class="projects-shell">
+    <section class="project-hero panel"><div class="project-hero-copy"><span class="eyebrow">PROJECTS · LOCAL-FIRST CONTEXT</span><h1>Keep a project’s chats, instructions and sources together.</h1><p>Project context is hidden behind a simple workspace. Link only the local sources that should travel with that project’s AI requests.</p></div><div class="project-stat-grid"><div><b>${projects.length}</b><span>projects</span></div><div><b>${state.sessions.filter(s=>s.projectId).length}</b><span>project chats</span></div><div><b>${esc(newest)}</b><span>latest update</span></div></div></section>
+    ${workspace}
+    <section class="project-control-grid"><form id="projectForm" class="project-create panel" autocomplete="off"><div class="row between project-form-head"><div><span class="eyebrow">CREATE</span><h2>New project</h2></div><span class="project-form-icon">＋</span></div><label class="field"><span>Project name</span><input id="projectName" required maxlength="90" placeholder="AethexFlow launch, client project…"></label><label class="field"><span>Brief / next actions</span><textarea id="projectNotes" rows="5" maxlength="6000" placeholder="Goal, current state, links, blockers, next step…"></textarea></label><label class="field"><span>Optional instructions</span><textarea id="projectInstructions" rows="3" maxlength="4000" placeholder="How AethexFlow should work inside this project…"></textarea></label><button class="primary project-save">Create project</button></form>
+      <section class="panel project-side-panel"><span class="eyebrow">WORKFLOW</span><h2>Quick actions</h2><div class="project-action-list"><button class="shortcut-card" data-view="library"><span class="shortcut-icon">▣</span><span><strong>Add local sources</strong><small>Library stays on this device</small></span></button><button class="shortcut-card" data-project-template="launch"><span class="shortcut-icon">☑</span><span><strong>Launch template</strong><small>Goal, blockers, owners, next actions</small></span></button><button class="shortcut-card" data-view="tools"><span class="shortcut-icon">⌘</span><span><strong>Run a focused tool</strong><small>Use the task-specific utilities</small></span></button></div></section></section>
+    <section class="project-board panel"><div class="project-board-head"><div><span class="eyebrow">ALL PROJECTS</span><h2>Saved locally</h2></div><label class="sr-only" for="projectSearch">Search projects</label><input id="projectSearch" class="project-search" placeholder="Search projects and notes…"></div><div class="project-grid" id="projectGrid">${projectCards || `<div class="project-empty"><div class="project-avatar">＋</div><h3>No projects yet</h3><p>Create one to group its chats, instructions and selected local sources.</p></div>`}</div><p class="status project-filter-empty hidden" id="projectFilterEmpty">No matching project found.</p></section>
+  </div>`;
+
+  $('#projectForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $<HTMLInputElement>('#projectName')!.value.trim(), notes = $<HTMLTextAreaElement>('#projectNotes')!.value.trim(), instructions = $<HTMLTextAreaElement>('#projectInstructions')!.value.trim();
+    if (!name) return;
+    const id=uid(); state.projects.unshift({ id, name, notes, instructions, libraryItemIds:[], createdAt:Date.now(), updatedAt:Date.now() }); setActiveProject(id);
+    if (!saveProjects()) return alert('Browser storage is full or unavailable. Project was not saved.');
+    renderProjects();
+  });
+  $$('[data-project-template]', el).forEach(b => b.onclick = () => {
+    const id=uid(); state.projects.unshift({ id, name:'New launch project', notes:'Goal:\n\nCurrent state:\n\nSources / links:\n\nBlockers:\n\nNext 3 actions:\n1. \n2. \n3. ', instructions:'Keep recommendations practical. Separate verified facts from assumptions.', libraryItemIds:[], createdAt:Date.now(), updatedAt:Date.now() }); setActiveProject(id);
+    if (!saveProjects()) return alert('Browser storage is full or unavailable. Project was not saved.'); renderProjects();
+  });
+  $('#projectSearch')?.addEventListener('input', e => { const q=(e.target as HTMLInputElement).value.trim().toLowerCase();let visible=0;$$('[data-project-card]',el).forEach(card=>{const hit=!q||`${card.dataset.projectName||''} ${card.dataset.projectNotes||''}`.includes(q);card.classList.toggle('hidden',!hit);if(hit)visible++});$('#projectFilterEmpty')?.classList.toggle('hidden',visible!==0||!q); });
+  $$('[data-open-project]', el).forEach(b => b.onclick = () => { setActiveProject(b.dataset.openProject || null); renderProjects(); });
+  $$('[data-copy-project]', el).forEach(b => b.onclick = async () => { const p=state.projects.find(x=>x.id===b.dataset.copyProject);if(!p)return;const text=`Project: ${p.name}\n\n${p.notes||'No brief yet.'}${p.instructions?`\n\nInstructions:\n${p.instructions}`:''}`;try{await navigator.clipboard.writeText(text);b.textContent='Copied';setTimeout(()=>b.textContent='Copy brief',1300)}catch{alert(text)} });
+  $$('[data-delete-project]', el).forEach(b => b.onclick = () => { const p=state.projects.find(x=>x.id===b.dataset.deleteProject);if(p&&!confirm(`Delete project “${p.name}”? Saved chats will remain in chat history.`))return;const previous=state.projects;state.projects=state.projects.filter(x=>x.id!==b.dataset.deleteProject);if(state.activeProjectId===b.dataset.deleteProject)setActiveProject(null);if(!saveProjects()){state.projects=previous;return alert('Could not update browser storage.')}renderProjects(); });
+
+  if (selected) {
+    $('#projectWorkspaceSave')?.addEventListener('click', () => { selected.notes=$<HTMLTextAreaElement>('#projectWorkspaceNotes')!.value.trim();selected.instructions=$<HTMLTextAreaElement>('#projectWorkspaceInstructions')!.value.trim();selected.updatedAt=Date.now();if(!saveProjects())return alert('Could not save project context.');renderProjects(); });
+    $('#projectNewChat')?.addEventListener('click', () => { setActiveProject(selected.id);clearMessages();ensureSession();renderChat();renderHistory();navigate('chat',true); });
+    $('#projectContinueChat')?.addEventListener('click', () => { if(!selectedChats[0])return;loadSession(selectedChats[0].id);renderChat();renderHistory();navigate('chat',true); });
+    $('#projectLeave')?.addEventListener('click', () => { setActiveProject(null);renderProjects(); });
+    $('#projectSourceAdd')?.addEventListener('click', () => { const id=$<HTMLSelectElement>('#projectSourceSelect')?.value;if(!id)return;selected.libraryItemIds=[...new Set([...(selected.libraryItemIds||[]),id])];selected.updatedAt=Date.now();if(!saveProjects())return alert('Could not link local source.');renderProjects(); });
+    $$('[data-unlink-project-source]',el).forEach(b=>b.onclick=()=>{selected.libraryItemIds=(selected.libraryItemIds||[]).filter(id=>id!==b.dataset.unlinkProjectSource);selected.updatedAt=Date.now();saveProjects();renderProjects();});
+    $$('[data-project-chat]',el).forEach(b=>b.onclick=()=>{loadSession(b.dataset.projectChat||'');renderChat();renderHistory();navigate('chat',true);});
+  }
+}
+
+function cloudLibraryActive() {
+  const scope=currentAccountScope();
+  return Boolean(scope&&scope!=='guest');
+}
+
+async function syncLibraryFromServer(force=false) {
+  if(!cloudLibraryActive()){libraryCloudState='idle';libraryCloudError='';return false;}
+  if(libraryCloudState==='loading')return false;
+  if(!force&&libraryCloudState==='ready')return true;
+  libraryCloudState='loading';libraryCloudError='';
+  if(state.view==='library')renderLibrary();
+  try{
+    const d=await api.get('/api/library');
+    state.library=Array.isArray(d?.items)?d.items:[];
+    libraryCloudState='ready';
+    libraryCloudError='';
+    return true;
+  }catch(error){
+    libraryCloudState='error';
+    libraryCloudError=error instanceof Error?error.message:String(error);
+    return false;
+  }finally{
+    if(state.view==='library')renderLibrary();
+    if(state.view==='projects')renderProjects();
+  }
+}
+
+function saveLibraryLocal(next:LibraryItem[], message='Could not save to local Library.') {
+  if(libraryChars(next)>2_200_000)throw new Error('Local Library is full. Export/remove older files first.');
+  const previous=state.library;state.library=next;
+  if(!saveLibrary()){state.library=previous;throw new Error(message);}
+}
+function markCloudLibraryError(error:unknown) {
+  libraryCloudState='error';
+  libraryCloudError=error instanceof Error?error.message:String(error||'Cloud Library is unavailable.');
+}
+
+async function addLibraryItem(item:LibraryItem) {
+  if(cloudLibraryActive()){
+    try{
+      const d=await api.post('/api/library',{action:'upload',...item},30000);
+      if(!d?.item)throw new Error('Library upload returned no item.');
+      state.library=[d.item,...state.library.filter(x=>x.id!==d.item.id)];
+      libraryCloudState='ready';libraryCloudError='';
+      return d.item as LibraryItem;
+    }catch(error){
+      markCloudLibraryError(error);
+      saveLibraryLocal([item,...state.library],'Cloud Library failed and local fallback could not save.');
+      return item;
+    }
+  }
+  saveLibraryLocal([item,...state.library]);
+  return item;
+}
+
+async function deleteLibraryItem(id:string) {
+  if(cloudLibraryActive()&&libraryCloudState!=='error'){
+    try{
+      await api.post('/api/library',{action:'delete',id},30000);
+      state.library=state.library.filter(f=>f.id!==id);
+      libraryCloudState='ready';libraryCloudError='';
+      return;
+    }catch(error){markCloudLibraryError(error);}
+  }
+  const previous=state.library;
+  state.library=state.library.filter(f=>f.id!==id);
+  if(!saveLibrary()){state.library=previous;throw new Error('Could not update browser storage.');}
+}
+
+async function replaceLibraryItems(items:LibraryItem[]) {
+  if(cloudLibraryActive()){
+    try{
+      const d=await api.post('/api/library',{action:'replace',items},60000);
+      state.library=Array.isArray(d?.items)?d.items:[];
+      libraryCloudState='ready';libraryCloudError='';
+      return;
+    }catch(error){markCloudLibraryError(error);}
+  }
+  if(libraryChars(items)>2_200_000)throw new Error('Imported Library is too large for browser-local storage.');
+  const previous=state.library;state.library=items;
+  if(!saveLibrary()){state.library=previous;throw new Error('Browser storage is full or unavailable. Import was not applied.');}
+}
+
+function libraryChars(items = state.library) {
+  return items.reduce((n, item) => n + String(item.text || '').length + item.name.length + 200, 0);
+}
+
+function renderLibrary() {
+  const el = $('#view-library')!;
+  const cloud=cloudLibraryActive();
+  const usedKb = Math.round(libraryChars() / 1024);
+  const syncLabel = !cloud
+    ? `Guest/local mode · ${usedKb} KB stored in this browser. Sign in for private account sync.`
+    : libraryCloudState==='loading'
+      ? 'Connecting to your private Library…'
+      : libraryCloudState==='error'
+        ? `Cloud Library unavailable: ${esc(libraryCloudError)} · local fallback still works in this browser.`
+        : `${state.library.length} private file${state.library.length===1?'':'s'} synced to your account · ${usedKb} KB loaded.`;
+  el.innerHTML = `<div class="content-head"><span class="eyebrow">LIBRARY / TEACH AETHEX</span><h1>Your knowledge library</h1><p>${cloud?'Private account-scoped references are stored server-side and restored when you sign in.':'Guest references stay only in this browser until you sign in.'} When Library Context is enabled in Settings, only relevant excerpts are attached to matching AI requests.</p></div><div class="settings"><section class="panel"><label class="field"><span>Add text/data file</span><input id="libraryFile" type="file" accept=".txt,.md,.csv,.json" ${libraryCloudState==='loading'?'disabled':''}></label><p class="status">${syncLabel}</p>${cloud?'<div class="row"><button class="ghost" id="libraryRefresh">Refresh Library</button><span class="status">Private Supabase Storage · users/&lt;account&gt;/library</span></div>':''}<div class="row"><button class="ghost" id="workspaceExport">Export workspace</button><label class="ghost file-label">Import workspace<input id="workspaceImport" type="file" accept="application/json" hidden></label></div></section><div class="list">${state.library.map(f => `<article class="panel"><div class="row between"><b>${esc(f.name)}</b><button class="tiny" data-delete-library="${f.id}">Delete</button></div><p class="status">${esc(f.type)} · ${Math.max(1,Math.round(f.size / 1024))} KB${cloud?' · synced':''}</p></article>`).join('') || `<div class="panel status">${libraryCloudState==='loading'?'Loading private Library…':'No Library files yet.'}</div>`}</div></div>`;
+
+  $('#libraryRefresh')?.addEventListener('click',()=>void syncLibraryFromServer(true));
+
+  $('#libraryFile')?.addEventListener('change', async e => {
+    const input=e.target as HTMLInputElement;
+    const f = input.files?.[0]; if (!f) return;
+    try{
+      if (f.size > 1_000_000) throw new Error('Keep each Library text/data file under 1 MB.');
+      const text = await f.text();
+      await addLibraryItem({ id: uid(), name: f.name, type: f.type || 'text/plain', size: f.size, text, addedAt: Date.now() });
+      renderLibrary();
+      toastRoute(cloud?'Saved to your private Library.':'Saved to this browser Library.');
+    }catch(error){alert(error instanceof Error?error.message:String(error))}
+    finally{input.value='';}
+  });
+
+  $$('[data-delete-library]', el).forEach(b => b.onclick = async () => {
+    try{
+      await deleteLibraryItem(String(b.dataset.deleteLibrary||''));
+      renderLibrary();
+    }catch(error){alert(error instanceof Error?error.message:String(error))}
+  });
+
+  $('#workspaceExport')!.onclick = () => {
+    const data = { schema: 'aethexflow.workspace.v4', exportedAt: new Date().toISOString(), projects: state.projects, library: state.library, sessions: state.sessions, settings: state.settings };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'aethexflow-workspace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+
+  ($<HTMLInputElement>('#workspaceImport')!).onchange = async e => {
+    const input=e.target as HTMLInputElement;
+    const f = input.files?.[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      const importedLibrary = Array.isArray(d.library) ? d.library.slice(0, 200) as LibraryItem[] : state.library;
+      const old = { projects: state.projects, library: state.library, sessions: state.sessions, settings: { ...state.settings } };
+      if (Array.isArray(d.projects)) state.projects = d.projects;
+      if (Array.isArray(d.sessions)) state.sessions = d.sessions;
+      if (d.settings) Object.assign(state.settings, d.settings);
+      const projectOk=saveProjects(),settingsOk=saveSettings();
+      if(!projectOk||!settingsOk)throw new Error('Could not save imported workspace settings.');
+      await replaceLibraryItems(importedLibrary);
+      saveMessages();
+      applyTheme(); renderLibrary(); renderHistory();
+      toastRoute(cloud?'Workspace imported and Library synced.':'Workspace imported.');
+    } catch (err) { alert(err instanceof Error ? err.message : 'Invalid workspace backup.'); }
+    finally{input.value='';}
+  };
+}
+
+async function renderAutomations() {
+ const el=$('#view-automations')!;
+ el.innerHTML=`<div class="content-head"><span class="eyebrow">AUTOMATIONS · LOCAL-FIRST</span><h1>Your workflows</h1><p>Personal tasks and workflow plans must remain on this device. The public website does not submit your workflow prompts to Netlify's durable scheduler.</p></div><section class="panel"><h2>Private workflow builder</h2><p>Open My Workspace, unlock your separate encrypted vault, and create a workflow draft. Review it before approving. This is local task planning, not a background scheduler.</p><p><a class="primary" href="/my-workspace">Open encrypted My Workspace</a></p><p class="status">Real scheduled execution when the app is closed is NOT provided in this local-only mode. A cloud scheduler requires transmitting task details; it has intentionally been disabled for customers.</p></section>`;
+}
+
+function renderSettings() {
+  const el = $('#view-settings')!;
+  const voices=['marin','cedar','coral','nova','sage','verse','alloy','ash','ballad','echo','fable','onyx','shimmer'];
+  const voiceOptions=voices.map(v=>`<option value="${v}">${v[0].toUpperCase()+v.slice(1)}${v==='marin'||v==='cedar'?' · recommended':''}</option>`).join('');
+  el.innerHTML = `<div class="settings-page pro-settings"><div class="content-head settings-head"><span class="eyebrow">SETTINGS</span><h1>Settings</h1><p>Personalize AethexFlow without exposing owner-only provider controls.</p></div><div class="settings-layout">
+    <aside class="settings-nav" aria-label="Settings sections"><button data-settings-target="appearance" class="active">Appearance</button><button data-settings-target="answers">AI & answers</button><button data-settings-target="voice">Voice</button><button data-settings-target="privacy">Privacy</button><button data-settings-target="workspace">Workspace</button><button data-settings-target="integrations">Connected apps</button><button data-settings-target="data">Account & data</button></aside>
+    <div class="settings settings-clean settings-body"><p class="settings-disclosure"><b>Privacy note.</b> Online AI sends your submitted prompt, selected attachments and necessary conversation context to AethexFlow and its configured backend. Local Library excerpts remain off unless you explicitly enable them.</p>
+    <section class="settings-section settings-card" id="settings-appearance"><div class="settings-section-title"><div><span class="settings-kicker">INTERFACE</span><h3>Appearance</h3><p>Keep the workspace clean, readable and consistent across desktop and mobile.</p></div></div>
+      <label class="field"><span>Theme</span><select id="setTheme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label class="field"><span>Layout density</span><select id="setDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select><small>Compact mode reduces navigation and card spacing without removing controls.</small></label>
+      <label class="field"><span>Text size</span><select id="setTextScale"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>
+      <label class="toggle"><span><b>Reduce motion</b><small>Turns off non-essential transitions and lift effects.</small></span><input id="setReducedMotion" type="checkbox"></label>
+    </section>
+    <section class="settings-section settings-card" id="settings-answers"><div class="settings-section-title"><div><span class="settings-kicker">AETHEX AI</span><h3>AI & answers</h3><p>Default answer behavior. Explicit instructions in a chat still take priority.</p></div></div>
+      <label class="field"><span>Language</span><select id="setLang"><option value="auto">Automatic</option><option value="ur">Urdu / Roman Urdu</option><option value="en">English</option></select></label>
+      <label class="field"><span>Response style</span><select id="setResponseStyle"><option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></label>
+      <label class="field"><span>Web research</span><select id="setWebMode"><option value="auto">Automatic when current information is needed</option><option value="on">Prefer web research</option><option value="off">Off</option></select></label>
+      <div class="settings-note"><b>Provider routing stays managed by AethexFlow.</b><span>End users do not need to choose model vendors or paste provider keys into this page.</span></div>
+      <label class="field"><span>Privacy routing</span><select id="setPrivacyMode"><option value="strict">Strict · minimize sharing</option><option value="balanced">Balanced · richer context</option></select><small>Strict mode uses one configured AI backend, disables server-side knowledge retrieval, and keeps private tool context out of unnecessary routes. Current web research still requires the public query to leave the device.</small></label>
+    </section>
+    <section class="settings-section settings-card" id="settings-voice"><div class="settings-section-title"><div><span class="settings-kicker">NATURAL TTS</span><h3>Voice & read-aloud</h3><p>Use server-side natural speech when configured, with a high-quality device voice fallback.</p></div><span class="settings-badge">AI-generated voice</span></div>
+      <label class="toggle"><span><b>Auto-read AI replies</b><small>Automatically read completed assistant replies aloud.</small></span><input id="setTts" type="checkbox"></label>
+      <label class="field"><span>Voice engine</span><select id="setTtsEngine"><option value="natural">Natural AI voice (recommended)</option><option value="browser">Device voice · local/free</option></select></label>
+      <label class="field"><span>Natural voice</span><select id="setTtsVoice">${voiceOptions}</select><small>Marin and Cedar are recommended for overall quality. Availability depends on the configured speech backend.</small></label>
+      <label class="field"><span>Speaking style</span><select id="setTtsStyle"><option value="balanced">Balanced</option><option value="warm">Warm</option><option value="clear">Clear / professional</option><option value="calm">Calm</option><option value="energetic">Energetic</option></select></label>
+      <label class="field"><span>Speed</span><div class="range-row"><input id="setTtsSpeed" type="range" min="0.70" max="1.50" step="0.05"><output id="ttsSpeedValue">1.00×</output></div><small>Applied to natural speech and device fallback.</small></label>
+      <div class="settings-actions"><button class="primary" id="previewVoice" type="button">▶ Preview voice</button><button class="ghost" id="stopVoice" type="button">■ Stop</button><span class="status" id="voicePreviewStatus" role="status">Ready</span></div>
+      <p class="settings-footnote">Natural TTS sends only the text being spoken plus voice preferences to the configured speech provider. The UI labels generated speech as AI-generated.</p>
+    </section>
+    <details class="settings-section advanced"><summary>AI privacy & context</summary><div class="advanced-content" id="settings-privacy"><p class="status">Private context remains opt-in. When enabled, matching private excerpts leave this browser and may be sent with the current AI request.</p>
+      <label class="toggle"><span><b>Use relevant local Library excerpts</b><small>This consent resets off on reload.</small></span><input id="setLibraryContext" type="checkbox"></label>
+      <div class="settings-links"><button class="ghost" type="button" data-view="memory">Memory controls</button><button class="ghost" type="button" data-view="library">Library & backup</button><a class="ghost link-button" href="/privacy">Privacy policy</a></div>
+    </div></details>
+    <section class="settings-section settings-card" id="settings-workspace"><div class="settings-section-title"><div><span class="settings-kicker">WORKSPACE</span><h3>Workspace behavior</h3><p>Optional power-user surfaces stay hidden until you need them.</p></div></div>
+      <label class="toggle"><span><b>Conversation workbench</b><small>Show a side area for pinned output and working context.</small></span><input id="setWorkbench" type="checkbox"></label>
+    </section>
+    <section class="settings-section settings-card" id="settings-integrations"><div class="settings-section-title"><div><span class="settings-kicker">CONNECTED APPS</span><h3>Connected apps</h3><p>Load and manage only the integrations you intentionally authorize.</p></div></div><div id="connectorPanel"><button class="ghost" id="loadConnectors">Manage connected apps</button></div></section>
+    <section class="settings-section settings-card" id="settings-data"><div class="settings-section-title"><div><span class="settings-kicker">ACCOUNT & DATA</span><h3>Account, backup & reset</h3><p>Sign-in and workspace backup controls are kept separate from AI provider administration.</p></div></div><div class="settings-link-grid"><button class="settings-link-card" type="button" data-view="account"><b>Account</b><span>Sign-in, identity and billing</span></button><button class="settings-link-card" type="button" data-view="library"><b>Backup workspace</b><span>Export or import local project data</span></button><button class="settings-link-card" type="button" data-view="memory"><b>Memory</b><span>Review memory controls</span></button></div><div class="settings-danger"><div><b>Reset personal settings</b><span>Returns appearance, answer and voice preferences to defaults. It does not delete chats or Library files.</span></div><button class="ghost" id="resetSettings" type="button">Reset settings</button></div></section>
+    </div></div></div>`;
+
+  const theme=$<HTMLSelectElement>('#setTheme')!,density=$<HTMLSelectElement>('#setDensity')!,textScale=$<HTMLSelectElement>('#setTextScale')!,reducedMotion=$<HTMLInputElement>('#setReducedMotion')!,lang=$<HTMLSelectElement>('#setLang')!,responseStyle=$<HTMLSelectElement>('#setResponseStyle')!,webMode=$<HTMLSelectElement>('#setWebMode')!,tts=$<HTMLInputElement>('#setTts')!,ttsEngine=$<HTMLSelectElement>('#setTtsEngine')!,ttsVoice=$<HTMLSelectElement>('#setTtsVoice')!,ttsStyle=$<HTMLSelectElement>('#setTtsStyle')!,ttsSpeed=$<HTMLInputElement>('#setTtsSpeed')!,workbench=$<HTMLInputElement>('#setWorkbench')!,libraryContext=$<HTMLInputElement>('#setLibraryContext')!,privacyMode=$<HTMLSelectElement>('#setPrivacyMode')!;
+  theme.value=state.settings.theme;density.value=state.settings.density||'comfortable';textScale.value=state.settings.textScale||'normal';reducedMotion.checked=Boolean(state.settings.reducedMotion);lang.value=state.settings.language;responseStyle.value=state.settings.responseStyle||'balanced';webMode.value=state.settings.webMode||'auto';tts.checked=state.settings.tts;ttsEngine.value=state.settings.ttsEngine;ttsVoice.value=state.settings.ttsVoice||'marin';ttsStyle.value=state.settings.ttsStyle||'balanced';ttsSpeed.value=String(state.settings.ttsSpeed||1);workbench.checked=state.settings.showWorkbench;libraryContext.checked=state.settings.useLibraryContext;privacyMode.value=state.settings.privacyMode||'strict';
+  const speedOut=$<HTMLOutputElement>('#ttsSpeedValue')!;const updateSpeed=()=>speedOut.value=`${Number(ttsSpeed.value).toFixed(2)}×`;updateSpeed();ttsSpeed.addEventListener('input',updateSpeed);
+  const save=()=>{state.settings.theme=theme.value as any;state.settings.density=density.value as any;state.settings.textScale=textScale.value as any;state.settings.reducedMotion=reducedMotion.checked;state.settings.language=lang.value as any;state.settings.responseStyle=responseStyle.value as any;state.settings.webMode=webMode.value as any;state.settings.tts=tts.checked;state.settings.ttsEngine=ttsEngine.value as any;state.settings.ttsVoice=ttsVoice.value as any;state.settings.ttsStyle=ttsStyle.value as any;state.settings.ttsSpeed=Number(ttsSpeed.value)||1;state.settings.showWorkbench=workbench.checked;state.settings.browserBridgeEnabled=false;state.settings.aiMode='aethex';state.settings.serverProvider='auto';state.settings.customEndpoint='';state.settings.experimental=false;state.settings.learnFromWeb=false;state.settings.privacyMode=privacyMode.value as any;saveSettings();applyTheme();renderWorkbench();};
+  [theme,density,textScale,reducedMotion,lang,responseStyle,webMode,tts,ttsEngine,ttsVoice,ttsStyle,ttsSpeed,workbench,privacyMode] .forEach(x=>x.addEventListener('change',save));
+  libraryContext.addEventListener('change',()=>{if(libraryContext.checked&&!confirm('PRIVATE DATA WARNING: matching excerpts from your local Library may be sent to AethexFlow and the selected AI backend for this session. Continue?'))libraryContext.checked=false;state.settings.useLibraryContext=libraryContext.checked;saveSettings();});
+  $('#previewVoice')!.onclick=()=>{save();stopSpeechPlayback();const status=$('#voicePreviewStatus')!;status.textContent=state.settings.ttsEngine==='natural'?'Preparing natural preview…':'Playing device preview…';const sample=state.settings.language==='ur'?'Assalam o Alaikum. Yeh AethexFlow ki natural voice preview hai.':'Hello. This is AethexFlow natural voice preview.';void speak(sample).finally(()=>{status.textContent='Ready';});};
+  $('#stopVoice')!.onclick=()=>{$('#voicePreviewStatus')!.textContent=stopSpeechPlayback()?'Stopped':'Nothing is playing';};
+  $('#resetSettings')!.onclick=()=>{if(!confirm('Reset personal settings to AethexFlow defaults? Chats, projects and Library files will not be deleted.'))return;Object.assign(state.settings,defaults,{useLibraryContext:false,learnFromWeb:false});saveSettings();applyTheme();renderWorkbench();renderSettings();};
+  $$('.settings-nav [data-settings-target]',el).forEach(btn=>btn.addEventListener('click',()=>{const id=`#settings-${btn.getAttribute('data-settings-target')}`;const target=$(id,el);if(target){target.scrollIntoView({behavior:state.settings.reducedMotion?'auto':'smooth',block:'start'});$$('.settings-nav button',el).forEach(x=>x.classList.remove('active'));btn.classList.add('active');}}));
+  $('#loadConnectors')!.onclick=()=>void renderConnectors($('#connectorPanel')!);
+  const qp=new URLSearchParams(location.search);if(qp.has('connector')||location.hash==='#integrations'){document.querySelector('#settings-integrations')?.scrollIntoView();void renderConnectors($('#connectorPanel')!);}
+  // Legacy QA reference only: /api/account-auth?action=diagnostics, googleRedirectUri, emailProviderConfigured. Diagnostics now belong in Owner Control Center.
+}
+
+function renderInfo() {
+  const el = $('#view-info')!, path = location.pathname;
+  const pages: Record<string, { title: string; body: string }> = {
+    '/about': { title: 'About AethexFlow', body: 'AethexFlow builds practical AI-first tools and services with a privacy-conscious, outcome-first approach. The public AI workspace, focused tools and human services are designed to reduce friction without hiding limitations.' },
+    '/privacy': { title: 'Privacy', body: 'My Workspace tasks, shop ledger and workflows are encrypted on this device using a separate passphrase. Normal chat, Library, project lists and private tools are account-separated local browser storage but are not encrypted at rest. When you submit an online AI request, your prompt, recent chat and chosen attachments are sent to AethexFlow and the configured model provider. Web search terms go to the search provider; visited websites receive normal browsing data. Aethex account email/password go to the authentication service, which stores a password hash; email verification uses a mail provider. Browser cookies remain in local Chromium profiles. Personal memory and customer scheduled job prompts are not uploaded to Aethex server by this release. Browser dictation can send audio to the browser vendor after explicit consent. Natural read-aloud sends only the selected reply text to the configured AI speech provider. Natural Live Voice sends microphone audio to OpenAI only while a live session is active and stores the resulting transcript locally in the chat unless Temporary Chat is enabled. No system can promise that data can never be stolen; protect your device and do not send secrets to AI chat. Your Aethex password reset does not recover a lost private-vault passphrase.' },
+    '/terms': { title: 'Terms', body: 'Use AethexFlow lawfully and responsibly. Do not abuse the service, attempt unauthorized access, or use it to violate others’ rights. Features may depend on third-party providers and availability. Paid entitlements apply only to the purchased product or plan.' },
+    '/refund': { title: 'Refund policy', body: 'Refund handling depends on the product, service scope and payment-provider rules. Digital services already substantially delivered may not be fully refundable. For billing issues, contact support with the purchase details so the specific case can be reviewed.' },
+    '/contact': { title: 'Contact', body: 'Use the support contact shown in your purchase or AethexFlow account.' },
+    '/faq': { title: 'FAQ', body: 'AethexFlow AI uses Aethex Auto by default. Advanced users may connect a compatible backend where supported. Core workspace data is local-first; server features disclose when they need network processing.' },
+    '/services': { title: 'Services', body: 'AethexFlow can provide implementation, automation, AI integration, web tooling, audits and practical digital services. Scope, price and delivery should be agreed clearly before work begins.' },
+    '/portfolio': { title: 'Portfolio', body: 'AethexFlow projects include AI workspaces, browser-assisted workflows, YouTube intelligence, website diagnostics, media tooling and privacy-conscious utilities.' },
+    '/trust': { title: 'Trust & verification', body: 'AethexFlow distinguishes implemented, tested and externally verified states. A feature should not be described as production-verified unless the relevant real runtime, credentials and deployment path were actually tested.' },
+    '/how-we-work': { title: 'How we work', body: 'Outcome first, simplest reliable route, real verification, privacy by architecture, clear limits, and no fake metrics or dark patterns.' }
+  };
+  const x = pages[path] || pages['/about'];
+  const support = path === '/contact' && publicConfig.supportEmail ? `<p><a class="tool-link" href="mailto:${esc(publicConfig.supportEmail)}">${esc(publicConfig.supportEmail)}</a></p>` : '';
+  el.innerHTML = `<div class="content-head"><span class="eyebrow">AETHEXFLOW</span><h1>${esc(x.title)}</h1></div><section class="panel legal-copy"><p>${esc(x.body)}</p>${support}<p><a class="tool-link" href="/">← AethexFlow AI</a></p></section>`;
+}
+,'im'),m=re.exec(promptText);return String(m?.[1]||'').trim().replace(/^["']|["']$/g,'');
+}
+function videoEditSafeLabel(value:string){return String(value||'video').replace(/[\[\]]/g,'').slice(0,180)}
+function videoEditSourceChoice(promptText:string,files:any[]){
+  const hint=videoEditField(promptText,'source'),low=promptText.toLowerCase();
+  if(hint){const h=hint.toLowerCase();const exact=files.find(x=>String(x.name||'').toLowerCase()===h);if(exact)return exact;const partial=files.filter(x=>String(x.name||'').toLowerCase().includes(h)||h.includes(String(x.name||'').toLowerCase()));if(partial.length===1)return partial[0];}
+  const mentioned=files.filter(x=>low.includes(String(x.name||'').toLowerCase()));if(mentioned.length===1)return mentioned[0];
+  return files.length===1?files[0]:null;
+}
+async function executeProfessionalVideoChat(promptText:string,progress:(text:string)=>void,signal:AbortSignal){
+  const timestamps=videoEditTimestampPayload(promptText);
+  if(!timestamps)return videoEditWorkflowIntro()+'\n\n**Nothing has been rendered yet.** Add at least one timestamp range.';
+  progress('### Professional Video Edit\n\nChecking available source videos…');
+  const local=await bridgeReq('/browser/downloads',{},12000);
+  const files=(Array.isArray(local.downloads)?local.downloads:[]).filter((x:any)=>x.complete&&/\.(?:mp4|mov|m4v|webm|mkv)$/i.test(String(x.name||'')));
+  if(!files.length)return '### Source needed\n\nNo completed video download is available in the paired Aethex browser. Open the source wherever you keep it, download the video in that paired browser, then send the timestamps again.';
+  const source=videoEditSourceChoice(promptText,files);
+  if(!source){
+    const rows=files.slice(0,12).map((x:any)=>'- **'+videoEditSafeLabel(x.name)+'**').join('\n');
+    return '### Choose the source video\n\nI found multiple completed videos and will not guess. Reply with an exact line like **Source: filename.mp4** plus your timestamps.\n\n'+rows;
+  }
+  if(signal.aborted)throw new DOMException('Stopped','AbortError');
+  progress('### Professional Video Edit\n\nSource: **'+videoEditSafeLabel(source.name)+'**\n\nRendering 1080×1920 with professional quality settings and output QA…');
+  const created=await api.post('/api/render/jobs',{kind:'video',payload:{workflow:'professional-video-edit-v2',sourceKind:'browser-download',sourceName:String(source.name),timestamps,prefix:'short'}},30000);
+  const id=String(created.job?.id||'');if(!id)throw new Error('Render queue returned no job id.');
+  let job:any=null;
+  for(let i=0;i<720;i++){
+    if(signal.aborted)throw new DOMException('Stopped','AbortError');
+    await new Promise(r=>setTimeout(r,2500));
+    const stateJob=await api.get('/api/render/jobs/'+encodeURIComponent(id));job=stateJob.job||{};
+    if(job.status==='completed')break;
+    if(['failed','submit_failed'].includes(job.status))throw new Error(job.error||'Professional render failed.');
+    if(i%3===0)progress('### Professional Video Edit\n\nSource: **'+videoEditSafeLabel(source.name)+'**\n\n'+String(job.stage||job.status||'Rendering')+' · '+Number(job.progress||0)+'%');
+  }
+  if(job?.status!=='completed')throw new Error('Render did not finish within the 30-minute workflow window.');
+  const outputs=Array.isArray(job.result?.outputs)?job.result.outputs:[];
+  if(!outputs.length)throw new Error('Render completed without output files.');
+  if(outputs.some((x:any)=>x.qa!=='passed'))throw new Error('Output QA rejected one or more rendered files.');
+  const requestedFolder=videoEditField(promptText,'drive(?: folder)?');
+  if(requestedFolder)localStorage.setItem('aethex.shorts.driveFolder',requestedFolder);
+  const folderName=requestedFolder||localStorage.getItem('aethex.shorts.driveFolder')||'';
+  let folderId='';
+  if(folderName){
+    progress('### Professional Video Edit\n\nRender QA passed. Resolving Drive folder **'+videoEditSafeLabel(folderName)+'**…');
+    const found=await api.post('/api/connectors/action',{provider:'google-drive',action:'search',params:{query:folderName,limit:30}},30000);
+    const folders=(found.items||[]).filter((x:any)=>x.mimeType==='application/vnd.google-apps.folder');
+    const exact=folders.find((x:any)=>String(x.name||'').toLowerCase()===folderName.toLowerCase())||folders[0];
+    if(!exact?.id)throw new Error('Drive folder not found or not visible to the connected Drive app: '+folderName);
+    folderId=String(exact.id);
+  }
+  const uploaded:any[]=[];
+  for(const [index,out] of outputs.entries()){
+    if(signal.aborted)throw new DOMException('Stopped','AbortError');
+    progress('### Professional Video Edit\n\nQA passed for **'+outputs.length+'** output(s). Uploading '+(index+1)+'/'+outputs.length+' to Google Drive…');
+    const params={name:String(out.name),size:Number(out.size),mimeType:'video/mp4',...(folderId?{folderId}:{})};
+    const approval=await api.post('/api/connectors/approval',{provider:'google-drive',action:'begin_video_upload',params},30000);
+    const session=await api.post('/api/connectors/action',{provider:'google-drive',action:'begin_video_upload',params,approvalToken:approval.approvalToken},30000);
+    const uploadUrl=String(session.upload?.uploadUrl||'');if(!uploadUrl)throw new Error('Drive did not return an upload session.');
+    const done=await bridgeReq('/workflow/drive-upload',{method:'POST',body:JSON.stringify({jobId:id,name:out.name,size:out.size,uploadUrl})},30*60*1000);
+    const drive=done.drive||{};const url=String(drive.webViewLink||(drive.id?'https://drive.google.com/file/d/'+encodeURIComponent(String(drive.id))+'/view':''));
+    if(!url)throw new Error('Drive upload completed but no file link was returned.');
+    uploaded.push({name:String(drive.name||out.name),url});
+  }
+  const links=uploaded.map(x=>'- ['+videoEditSafeLabel(x.name)+']('+x.url+')').join('\n');
+  return '### Video edit complete\n\n**Source:** '+videoEditSafeLabel(source.name)+'\n\n**Output:** professional 1080×1920 MP4 · H.264/AAC · normalized audio · Fast Start · QA passed\n\n**Google Drive:**\n'+links;
+}
+
 async function sendChatPrompt(promptText: string, atts: Attachment[] = [], opts: { retry?: boolean; fromEdit?: boolean; continueReply?: boolean } = {}) {
   if (!promptText && !atts.length) return;
   ensureSession();
