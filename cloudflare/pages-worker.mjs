@@ -65,11 +65,11 @@ async function rest(env,sess,path,{method='GET',body,prefer='return=representati
   const text=await r.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}
   return {ok:r.ok,status:r.status,data};
 }
-function accountShape(u){return {id:u.id,email:u.email||'',emailVerified:Boolean(u.email_confirmed_at||u.confirmed_at),plan:'free',createdAt:u.created_at||''};}
+function ownerEmails(env){return String(env.AETHEX_OWNER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)}\nfunction accountShape(env,u){const email=String(u.email||'');return {id:u.id,email,email,emailVerified:Boolean(u.email_confirmed_at||u.confirmed_at),plan:'free',role:ownerEmails(env).includes(email.toLowerCase())?'owner':'user',createdAt:u.created_at||''};}
 async function accountAuth(req,env){
   if(req.method==='GET'){
     const s=await session(req,env);
-    const res=json(200,{ok:true,authenticated:Boolean(s.user),account:s.user?accountShape(s.user):null,publicSignupAllowed:true,googleLoginConfigured:false,provider:'supabase'});
+    const res=json(200,{ok:true,authenticated:Boolean(s.user),account:s.user?accountShape(env,s.user):null,publicSignupAllowed:true,googleLoginConfigured:false,provider:'supabase'});
     return withCookies(res,s.setCookies);
   }
   if(req.method!=='POST')return json(405,{ok:false,error:'Method not allowed.'});
@@ -77,14 +77,14 @@ async function accountAuth(req,env){
   if(action==='login'){
     const r=await sbAuth(env,'token?grant_type=password',{method:'POST',body:{email:String(body.email||'').trim(),password:String(body.password||'')}});
     if(!r.ok)return json(r.status,{ok:false,error:r.data?.error_description||r.data?.msg||r.data?.error||'Sign in failed.',code:r.data?.error_code||'AUTH_FAILED'});
-    return withCookies(json(200,{ok:true,authenticated:true,account:accountShape(r.data.user)}),[cookie('aethex_access',r.data.access_token,Math.max(300,Number(r.data.expires_in)||3600)),cookie('aethex_refresh',r.data.refresh_token,2592000)]);
+    return withCookies(json(200,{ok:true,authenticated:true,account:accountShape(env,r.data.user)}),[cookie('aethex_access',r.data.access_token,Math.max(300,Number(r.data.expires_in)||3600)),cookie('aethex_refresh',r.data.refresh_token,2592000)]);
   }
   if(action==='signup'){
     const origin=new URL(req.url).origin;
     const r=await sbAuth(env,'signup',{method:'POST',body:{email:String(body.email||'').trim(),password:String(body.password||''),options:{emailRedirectTo:origin+'/account?verified=1'}}});
     if(!r.ok)return json(r.status,{ok:false,error:r.data?.msg||r.data?.error_description||r.data?.error||'Account creation failed.',code:r.data?.error_code||'SIGNUP_FAILED'});
     const hasSession=Boolean(r.data?.access_token&&r.data?.refresh_token);
-    const res=json(201,{ok:true,authenticated:hasSession,emailVerificationRequired:!hasSession,emailSent:!hasSession,account:r.data?.user?accountShape(r.data.user):null});
+    const res=json(201,{ok:true,authenticated:hasSession,emailVerificationRequired:!hasSession,emailSent:!hasSession,account:r.data?.user?accountShape(env,r.data.user):null});
     return hasSession?withCookies(res,[cookie('aethex_access',r.data.access_token,Math.max(300,Number(r.data.expires_in)||3600)),cookie('aethex_refresh',r.data.refresh_token,2592000)]):res;
   }
   if(action==='logout'){
