@@ -46,17 +46,24 @@
     },
     {
       "id": "AFX-008",
-      "area": "seo-rendering",
-      "priority": "P2",
+      "area": "cloudflare-release",
+      "priority": "P1",
       "status": "fix_in_branch",
-      "summary": "Initial HTML is too JS-dependent; branch adds meaningful static fallback content and stronger discovery metadata."
+      "summary": "Live Cloudflare release is a locally built RC12 package and does not match current GitHub source; deploy reviewed main after QA."
     },
     {
       "id": "AFX-009",
+      "area": "cloudflare-api",
+      "priority": "P1",
+      "status": "fix_in_branch",
+      "summary": "Cloudflare-native adapters added for Auth, AI, image, tools, team, automations and Library; requires live deploy verification."
+    },
+    {
+      "id": "AFX-010",
       "area": "ui",
       "priority": "P2",
       "status": "fix_in_branch",
-      "summary": "Public navigation/copy exposed internal/defensive terminology; branch simplifies labels, removes public Live Ops navigation, and makes browser onboarding user-facing."
+      "summary": "Dashboard, Settings, Team, Owner and Palestine library surfaces were reworked for current Cloudflare architecture and professional UI."
     }
   ]
 }
