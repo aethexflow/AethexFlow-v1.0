@@ -14,10 +14,10 @@ async function postVideo(body: Record<string, unknown>) {
 }
 
 
-async function localBridge(path:string, options:RequestInit={}){
+async function localBridge(path:string, options:RequestInit={}, timeoutMs=8000){
   const sess=sessionStorage.getItem('aethex.bridge.session')||'';
   if(!sess)throw new Error('Pair the Aethex Local Browser Bridge first.');
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),8000);
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),Math.max(3000,timeoutMs));
   try{
     const r=await fetch('http://127.0.0.1:47321'+path,{...options,headers:{'content-type':'application/json','X-Aethex-Session':sess,...(options.headers||{})},signal:ctl.signal});
     const text=await r.text();let d:any={};try{d=text?JSON.parse(text):{}}catch{d={text}};
@@ -257,7 +257,7 @@ export function renderVideo(el: HTMLElement) {
             const params={name:String(out.name),size:Number(out.size),mimeType:'video/mp4',...(folderId?{folderId}:{})};
             const approval=await renderJob('/api/connectors/approval',{method:'POST',body:JSON.stringify({provider:'google-drive',action:'begin_video_upload',params})});
             const session=await renderJob('/api/connectors/action',{method:'POST',body:JSON.stringify({provider:'google-drive',action:'begin_video_upload',params,approvalToken:approval.approvalToken})});const uploadUrl=session.upload?.uploadUrl;if(!uploadUrl)throw new Error('Drive did not return an upload session.');
-            batchStatus.textContent='Uploading '+out.name+' to Drive…';const done=await localBridge('/workflow/drive-upload',{method:'POST',body:JSON.stringify({jobId:id,name:out.name,size:out.size,uploadUrl})});uploaded.push(done.drive||{name:out.name});
+            batchStatus.textContent='Uploading '+out.name+' to Drive…';const done=await localBridge('/workflow/drive-upload',{method:'POST',body:JSON.stringify({jobId:id,name:out.name,size:out.size,uploadUrl})},30*60*1000);uploaded.push(done.drive||{name:out.name});
           }
           batchStatus.textContent='Completed: '+outputs.length+' professional Short(s) rendered, QA-passed and uploaded to Google Drive.';return
         }
