@@ -15,7 +15,7 @@ const trustedOrigins=new Set(['https://aethexflow.online','http://127.0.0.1:4780
 const trustedOrigin=origin=>trustedOrigins.has(String(origin||''));
 function validProfileId(id){const x=String(id||'');if(/^[a-f0-9]{8}-[a-f0-9-]{27,45}$/i.test(x))return x;throw new Error('A signed-in account ID or isolated localcompanion profile is required')}
 function validNavigation(raw){if(raw==='about:blank')return raw;const u=new URL(String(raw||''));if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw new Error('Only HTTP(S) URLs without embedded credentials are allowed');return u.href}
-const caps={browserControl:true,tabs:true,readDom:true,pageScreenshot:true,pointerInput:true,keyboardInput:true,downloads:true,uploads:false,tabAudio:false,microphone:false,desktopScreen:false,shell:false,fileSystem:false};
+const caps={browserControl:true,tabs:true,readDom:true,pageScreenshot:true,pointerInput:true,keyboardInput:true,downloads:true,uploads:false,driveResumableUpload:true,tabAudio:false,microphone:false,desktopScreen:false,shell:false,fileSystem:false};
 
 function cors(req,res,pairing=false){
   const origin=req.headers.origin||'';
@@ -42,6 +42,25 @@ function findBrowser(){
 }
 function profileDir(){if(!profileAccountId)throw new Error('Choose an account profile before browsing');return path.join(os.homedir(),'.aethexflow','browser-profiles',crypto.createHash('sha256').update(profileAccountId).digest('hex'))}
 function downloadDir(){if(!profileAccountId)throw new Error('Choose an account profile before downloads');const dir=path.join(os.homedir(),'.aethexflow','downloads',crypto.createHash('sha256').update(profileAccountId).digest('hex'));fs.mkdirSync(dir,{recursive:true,mode:0o700});return dir}
+function outputRoot(){const dir=process.env.AETHEX_SHORTS_OUTPUT_DIR||path.join(os.homedir(),'AethexFlow','outputs');fs.mkdirSync(dir,{recursive:true,mode:0o700});return dir}
+function resolveOutputFile(jobId,name){
+  const job=String(jobId||'').replace(/[^a-z0-9_-]/gi,'-'),base=path.basename(String(name||''));
+  if(!job||!base||base!==String(name||'')||!/\.mp4$/i.test(base))throw new Error('Invalid rendered output reference');
+  const file=path.join(outputRoot(),job,base),root=path.resolve(outputRoot())+path.sep,resolved=path.resolve(file);
+  if(!resolved.startsWith(root)||!fs.existsSync(resolved)||!fs.statSync(resolved).isFile())throw new Error('Rendered MP4 was not found');
+  return resolved;
+}
+function validDriveUploadUrl(raw){
+  const u=new URL(String(raw||''));if(u.protocol!=='https:'||u.hostname!=='www.googleapis.com'||!u.pathname.startsWith('/upload/drive/v3/files'))throw new Error('Only Google Drive resumable upload URLs are allowed');return u.href;
+}
+async function uploadRenderedToDrive(data){
+  const file=resolveOutputFile(data.jobId,data.name),st=fs.statSync(file),url=validDriveUploadUrl(data.uploadUrl);
+  if(Number(data.size||0)&&Number(data.size)!==st.size)throw new Error('Rendered file size changed before upload');
+  const r=await fetch(url,{method:'PUT',headers:{'content-type':'video/mp4','content-length':String(st.size)},body:fs.createReadStream(file),duplex:'half'});
+  const text=await r.text();let out={};try{out=text?JSON.parse(text):{}}catch{out={raw:text.slice(0,500)}}
+  if(!r.ok)throw new Error('Google Drive upload failed: HTTP '+r.status);
+  return {ok:true,name:path.basename(file),size:st.size,drive:out};
+}
 function listDownloads(){
   const dir=downloadDir(),rows=[];
   for(const ent of fs.readdirSync(dir,{withFileTypes:true})){
@@ -143,6 +162,7 @@ const server=http.createServer(async(req,res)=>{
     if(u.pathname==='/browser/snapshot'&&req.method==='GET')return send(req,res,200,await snapshot());
     if(u.pathname==='/browser/screenshot'&&req.method==='GET')return send(req,res,200,await screenshot());
     if(u.pathname==='/browser/downloads'&&req.method==='GET')return send(req,res,200,{ok:true,downloads:listDownloads()});
+    if(u.pathname==='/workflow/drive-upload'&&req.method==='POST'){const b=await body(req);return send(req,res,200,await uploadRenderedToDrive(b));}
     if(u.pathname==='/__qa/load-html'&&req.method==='POST'&&process.env.AETHEX_BRIDGE_QA==='1'){const b=await body(req);return send(req,res,200,await qaLoadHtml(b.html))}
     if(u.pathname==='/browser/action'&&req.method==='POST'){const b=await body(req);try{return send(req,res,200,await action(b))}catch(e){return send(req,res,e.code==='CONFIRMATION_REQUIRED'?409:400,{error:e.message,code:e.code||'ACTION_FAILED'})}}
     if(u.pathname==='/browser/close'&&req.method==='POST')return send(req,res,200,await closeBrowser());
