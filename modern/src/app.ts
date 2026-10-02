@@ -38,6 +38,34 @@ let liveVoice: {pc:RTCPeerConnection;dc:RTCDataChannel;media:MediaStream;audio:H
 let libraryCloudState:'idle'|'loading'|'ready'|'error'='idle';
 let libraryCloudError='';
 const PORTAL_STATE_KEY='aethexflow.interactive.workspace.r64.v1';
+const VIDEO_EDIT_WORKFLOW='video-edit';
+function workflowStorageKey(sessionId=state.activeSessionId){return scopedSessionKey('aethex.chat.workflow.'+(sessionId||'none'))}
+function activeChatWorkflow(){return state.activeSessionId?sessionStorage.getItem(workflowStorageKey())||'':''}
+function setActiveChatWorkflow(value:string){if(!state.activeSessionId)return;const key=workflowStorageKey();if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key)}
+function videoEditWorkflowIntro(){return [
+  '### Professional Video Edit',
+  '',
+  'Tell me **which source video** to use and paste all timestamp ranges. The source is your choice; it is not tied to StreamYard.',
+  '',
+  'Current executable source path: a completed video download in the paired Aethex browser. Open Drive, StreamYard, Dropbox, a client portal, or another permitted source in that browser and download the video first.',
+  '',
+  'Example:',
+  '',
+  '`Source: interview-master.mp4`',
+  '`00:12 - 00:36`',
+  '`Hook | 01:05 - 01:42 | focus right zoom 1.2`',
+  '`02:10 - 02:44 | phone hide`',
+  '`Global: keep framing clean and natural`',
+  '`Drive folder: Client Shorts`',
+  '',
+  'Aethex will render **1080×1920**, run output QA, upload the approved MP4s to Google Drive, and return the Drive links in this chat.'
+].join('\n')}
+function startVideoEditWorkflowChat(push=true){
+  setTemporary(false);setActiveProject(null);clearMessages();ensureSession();setActiveChatWorkflow(VIDEO_EDIT_WORKFLOW);
+  state.messages.push({id:uid(),role:'assistant',content:videoEditWorkflowIntro(),createdAt:Date.now()});
+  if(!saveMessages())showStorageWarning();
+  navigate('chat',push);renderChat();renderHistory();setTimeout(()=>$<HTMLTextAreaElement>('#prompt')?.focus(),30);
+}
 
 const titles: Record<ViewName, string> = {
   dashboard: 'Dashboard', 'my-workspace':'Workspace + Free Studio', chat: 'AethexFlow AI', browser: 'In-app Browser', tools: 'Tools', team: 'Team', image: 'Image Studio',
