@@ -231,10 +231,53 @@ async function ai(req,env){
   try{const d=await env.AI.run('@cf/zai-org/glm-4.7-flash',{messages:msgs,max_tokens:1800,temperature:0.35});const text=String(d?.response||d?.output_text||d?.text||'').trim();return text?json(200,{ok:true,text,provider:'cloudflare-workers-ai'}):json(502,{ok:false,error:'Workers AI returned no text.'})}catch(e){return json(502,{ok:false,error:'Workers AI request failed.',detail:String(e?.message||e)})}
 }
 async function imageApi(req,env){
-  if(req.method!=='POST')return json(405,{ok:false,error:'Method not allowed.'});if(!env.AI)return json(503,{ok:false,code:'CLOUDFLARE_AI_BINDING_REQUIRED',error:'Cloudflare Workers AI binding "AI" is not configured for image generation.'});
-  const body=await req.json().catch(()=>({})),prompt=String(body.prompt||'').trim();if(!prompt)return json(400,{ok:false,error:'Prompt is required.'});if(body.imageData)return json(501,{ok:false,error:'Reference-image editing is not enabled on the Cloudflare image adapter yet. Text-to-image is available.'});
-  try{const d=await env.AI.run('@cf/black-forest-labs/flux-1-schnell',{prompt:prompt.slice(0,2000)});const b64=d?.image;if(!b64)return json(502,{ok:false,error:'Workers AI returned no image.'});return json(200,{ok:true,dataUrl:'data:image/jpeg;base64,'+b64,provider:'cloudflare-workers-ai'})}catch(e){return json(502,{ok:false,error:'Workers AI image request failed.',detail:String(e?.message||e)})}
+  if(req.method!=='POST')return json(405,{ok:false,error:'Method not allowed.'});
+  if(!env.AI)return json(503,{ok:false,code:'CLOUDFLARE_AI_BINDING_REQUIRED',error:'Cloudflare Workers AI binding "AI" is not configured for image generation.'});
+  const body=await req.json().catch(()=>({})),prompt=String(body.prompt||'').trim();if(!prompt)return json(400,{ok:false,error:'Prompt is required.'});
+  const dims=String(body.size||'1024x1024').split('x').map(Number),width=Math.max(256,Math.min(1024,dims[0]||1024)),height=Math.max(256,Math.min(1024,dims[1]||1024));
+  const input={prompt:prompt.slice(0,2000),width,height,num_steps:12,guidance:7.5};
+  if(body.imageData){
+    const b64=String(body.imageData).replace(/^data:image\/[a-z0-9.+-]+;base64,/i,'');
+    if(!b64||b64.length>8_000_000)return json(400,{ok:false,error:'Reference image is missing or too large.'});
+    input.image_b64=b64;input.strength=.62;
+  }
+  try{
+    const output=await env.AI.run('@cf/bytedance/stable-diffusion-xl-lightning',input);
+    const bytes=new Uint8Array(await new Response(output).arrayBuffer());
+    let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+    return json(200,{ok:true,dataUrl:'data:image/jpeg;base64,'+btoa(binary),provider:'cloudflare-workers-ai',mode:body.imageData?'image-edit':'text-to-image'});
+  }catch(e){return json(502,{ok:false,error:'Workers AI image request failed.',detail:String(e?.message||e)})}
 }
+
+async function library(req){
+  const ctx=await currentWorkspace(req);if(ctx.error)return ctx.error;const s=ctx.session,uid=s.user.id,wid=ctx.workspace.id;
+  if(req.method==='GET'){
+    const rr=await rest('aethex_library_items?select=*&user_id=eq.'+encodeURIComponent(uid)+'&order=added_at.desc&limit=200',s.access),rows=rr.ok?await rr.json():[];
+    return json(200,{ok:true,items:rows.map(x=>({id:x.client_id||x.id,name:x.name,type:x.mime_type,size:Number(x.size_bytes||0),text:x.content_text,addedAt:new Date(x.added_at).getTime()}))});
+  }
+  if(req.method!=='POST')return json(405,{ok:false,error:'Method not allowed.'});
+  const body=await req.json().catch(()=>({})),action=String(body.action||'upload');
+  if(action==='upload'){
+    const text=String(body.text||'');if(text.length>1_000_000)return json(413,{ok:false,error:'Library text item is too large.'});
+    const payload={user_id:uid,workspace_id:wid,client_id:String(body.id||''),name:String(body.name||'Untitled').slice(0,255),mime_type:String(body.type||'text/plain').slice(0,120),size_bytes:Number(body.size||text.length)||0,content_text:text};
+    const rr=await rest('aethex_library_items',s.access,{method:'POST',headers:{prefer:'return=representation'},body:JSON.stringify(payload)}),rows=await rr.json().catch(()=>[]);
+    if(!rr.ok)return json(rr.status,{ok:false,error:rows.message||'Could not save Library item.'});const x=rows[0]||payload;
+    return json(201,{ok:true,item:{id:x.client_id||x.id,name:x.name,type:x.mime_type,size:Number(x.size_bytes||0),text:x.content_text,addedAt:new Date(x.added_at||Date.now()).getTime()}});
+  }
+  if(action==='delete'){
+    const id=String(body.id||'');const rr=await rest('aethex_library_items?user_id=eq.'+encodeURIComponent(uid)+'&or=(client_id.eq.'+encodeURIComponent(id)+',id.eq.'+encodeURIComponent(id)+')',s.access,{method:'DELETE'});
+    return rr.ok?json(200,{ok:true,deleted:true}):json(rr.status,{ok:false,error:'Could not delete Library item.'});
+  }
+  if(action==='replace'){
+    const items=Array.isArray(body.items)?body.items.slice(0,200):[];
+    await rest('aethex_library_items?user_id=eq.'+encodeURIComponent(uid),s.access,{method:'DELETE'});
+    const payload=items.map(x=>({user_id:uid,workspace_id:wid,client_id:String(x.id||''),name:String(x.name||'Untitled').slice(0,255),mime_type:String(x.type||'text/plain').slice(0,120),size_bytes:Number(x.size||0)||0,content_text:String(x.text||'').slice(0,1_000_000)}));
+    if(payload.length){const rr=await rest('aethex_library_items',s.access,{method:'POST',headers:{prefer:'return=representation'},body:JSON.stringify(payload)});if(!rr.ok){const d=await rr.json().catch(()=>({}));return json(rr.status,{ok:false,error:d.message||'Could not replace Library.'})}}
+    return library(new Request(req.url,{method:'GET',headers:req.headers}));
+  }
+  return json(400,{ok:false,error:'Unsupported Library action.'});
+}
+
 function apiOriginAllowed(request,front){
   const origin=request.headers.get('origin'),site=String(request.headers.get('sec-fetch-site')||'').toLowerCase();
   if(origin&&origin!==front.origin)return false;
@@ -250,6 +293,7 @@ async function handleApi(request,env,front){
   if(p==='/api/account-auth')return accountAuth(request,front);
   if(p==='/api/account-plan'){const s=await session(request);let r=json(200,{ok:true,authenticated:Boolean(s.user),account:s.user?publicAccount(s.user):null,plan:s.user?'free':'guest',entitlementVerified:false,googleLoginConfigured:false});if(s.fresh)r=withExtraHeaders(r,authCookieHeaders(s.fresh));return r;}
   if(p==='/api/ai')return ai(request,env);
+  if(p==='/api/library')return library(request);
   if(p==='/api/image')return imageApi(request,env);
   if(p==='/api/image-upscale')return json(501,{ok:false,error:'Cloudflare-native image upscaling is not enabled yet.'});
   if(p==='/api/tools/registry')return toolsRegistry(request,env);
