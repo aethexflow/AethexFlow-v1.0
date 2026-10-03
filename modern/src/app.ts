@@ -45,7 +45,7 @@ const titles: Record<ViewName, string> = {
   account: 'Account', memory: 'Memory', settings: 'Settings', palestine: 'Evidence Library', 'owner-command': 'Owner Console', info: 'AethexFlow'
 };
 
-if (location.pathname.startsWith('/vqxmtprnkswzfdhy')) renderOwner(app);
+if (/^\/owner(?:\/|$)/.test(location.pathname) || location.pathname.startsWith('/vqxmtprnkswzfdhy')) renderOwner(app);
 else boot();
 
 function boot() {
