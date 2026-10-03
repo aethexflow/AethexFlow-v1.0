@@ -253,10 +253,31 @@ async function routeApi(req,env){
   if(p==='/__aethex_cf_gateway_health')return json(200,{ok:true,mode:'cloudflare-native',supabaseConfigured:Boolean(cfg(env)),aiConfigured:Boolean(env.OPENAI_API_KEY),productionIntegrationVerified:false});
   return json(404,{ok:false,error:'No Cloudflare API adapter is registered for this route.',code:'CLOUDFLARE_API_ROUTE_MISSING',path:p});
 }
+function privateRouteKind(pathname){
+  if(/^(?:\/owner|\/admin)(?:\/|$)/.test(pathname))return 'owner';
+  if(/^\/team(?:\/|$)/.test(pathname))return 'team';
+  return '';
+}
+function protectedRedirect(url,next){
+  const target=new URL('/account',url);
+  target.searchParams.set('next',next);
+  const h=new Headers({'location':target.toString(),'cache-control':'no-store','x-robots-tag':'noindex, nofollow, noarchive'});
+  return new Response(null,{status:302,headers:h});
+}
+async function serveProtectedPage(request,env,url,kind){
+  const s=await session(request,env);
+  if(!s.user)return withCookies(protectedRedirect(url,url.pathname+url.search),s.setCookies);
+  if(kind==='owner'&&accountShape(env,s.user).role!=='owner'){
+    return withCookies(json(404,{ok:false,error:'Not found.',code:'NOT_FOUND'}),s.setCookies);
+  }
+  return withCookies(await serveAsset(request,env,url),s.setCookies);
+}
 export default{
   async fetch(request,env){
     const url=new URL(request.url);
     if(url.pathname.startsWith('/api/')||url.pathname==='/__aethex_cf_gateway_health')return routeApi(request,env);
+    const kind=privateRouteKind(url.pathname);
+    if(kind)return serveProtectedPage(request,env,url,kind);
     return serveAsset(request,env,url);
   }
 };
