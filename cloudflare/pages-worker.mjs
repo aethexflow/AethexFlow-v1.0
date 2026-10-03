@@ -65,7 +65,8 @@ async function rest(env,sess,path,{method='GET',body,prefer='return=representati
   const text=await r.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}
   return {ok:r.ok,status:r.status,data};
 }
-function ownerEmails(env){return String(env.AETHEX_OWNER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)}\nfunction accountShape(env,u){const email=String(u.email||'');return {id:u.id,email,email,emailVerified:Boolean(u.email_confirmed_at||u.confirmed_at),plan:'free',role:ownerEmails(env).includes(email.toLowerCase())?'owner':'user',createdAt:u.created_at||''};}
+function ownerEmails(env){return String(env.AETHEX_OWNER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)}
+function accountShape(env,u){const email=String(u.email||'');return {id:u.id,email,email,emailVerified:Boolean(u.email_confirmed_at||u.confirmed_at),plan:'free',role:ownerEmails(env).includes(email.toLowerCase())?'owner':'user',createdAt:u.created_at||''};}
 async function accountAuth(req,env){
   if(req.method==='GET'){
     const s=await session(req,env);
@@ -158,33 +159,102 @@ async function automationsApi(req,env){
 async function ensureWorkspace(env,s){
   let r=await rest(env,s,'aethex_workspaces?select=*&order=created_at.asc&limit=1');
   if(r.ok&&Array.isArray(r.data)&&r.data[0])return r.data[0];
+
+  const pending=await rest(env,s,'aethex_team_invites?status=eq.pending&select=*&order=created_at.asc&limit=1');
+  const invite=pending.ok&&Array.isArray(pending.data)?pending.data[0]:null;
+  if(invite){
+    const join=await rest(env,s,'aethex_workspace_members',{method:'POST',body:{workspace_id:invite.workspace_id,user_id:s.user.id,role:invite.role}});
+    if(join.ok){
+      await rest(env,s,`aethex_team_invites?id=eq.${encodeURIComponent(invite.id)}`,{method:'DELETE'});
+      const joined=await rest(env,s,`aethex_workspaces?id=eq.${encodeURIComponent(invite.workspace_id)}&select=*&limit=1`);
+      if(joined.ok&&Array.isArray(joined.data)&&joined.data[0])return joined.data[0];
+    }
+  }
+
   r=await rest(env,s,'aethex_workspaces',{method:'POST',body:{owner_id:s.user.id,name:'My Team',visibility:'private',metadata:{createdBy:'cloudflare'}}});
   if(!r.ok)return null;const w=Array.isArray(r.data)?r.data[0]:r.data;
   if(w?.id)await rest(env,s,'aethex_workspace_members',{method:'POST',body:{workspace_id:w.id,user_id:s.user.id,role:'owner'}});
   return w;
+}
+async function currentMembership(env,s,workspaceId){
+  const r=await rest(env,s,`aethex_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(s.user.id)}&select=*&limit=1`);
+  return r.ok&&Array.isArray(r.data)?r.data[0]||null:null;
 }
 async function teamApi(req,env){
   const s=await session(req,env);if(!s.user)return withCookies(json(401,{ok:false,error:'Sign in to open Team.',code:'AUTH_REQUIRED'}),s.setCookies);
   const w=await ensureWorkspace(env,s);if(!w)return withCookies(json(503,{ok:false,error:'Could not create or load your team workspace.'}),s.setCookies);
   const p=new URL(req.url).pathname;
   if(p==='/api/team/members'){
-    if(req.method==='GET'){const r=await rest(env,s,`aethex_workspace_members?workspace_id=eq.${w.id}&select=*&order=created_at.asc`);const members=(r.data||[]).map(x=>({userId:x.user_id,role:x.role,joinedAt:x.created_at}));const membership=members.find(x=>x.userId===s.user.id)||{userId:s.user.id,role:w.owner_id===s.user.id?'owner':'viewer'};return withCookies(r.ok?json(200,{ok:true,workspace:w,membership,members,flags:{allowedBuilderRoles:['owner','admin','developer'],maxTeamMembersDefault:5,maxCustomToolsPerTeam:10},paymentGateway:{status:'off'}}):json(r.status,{ok:false,error:r.data?.message||'Members unavailable.'}),s.setCookies);}
-    return json(501,{ok:false,error:'Email invitations are not enabled in the Cloudflare baseline yet. Existing members remain accessible.'});
+    const membership=await currentMembership(env,s,w.id);
+    if(!membership)return withCookies(json(403,{ok:false,error:'Team membership is required.',code:'TEAM_MEMBERSHIP_REQUIRED'}),s.setCookies);
+    if(req.method==='GET'){
+      const [mr,ir]=await Promise.all([
+        rest(env,s,`aethex_workspace_members?workspace_id=eq.${encodeURIComponent(w.id)}&select=*&order=created_at.asc`),
+        rest(env,s,`aethex_team_invites?workspace_id=eq.${encodeURIComponent(w.id)}&status=eq.pending&select=*&order=created_at.asc`)
+      ]);
+      if(!mr.ok)return withCookies(json(mr.status,{ok:false,error:mr.data?.message||'Members unavailable.'}),s.setCookies);
+      const joined=(mr.data||[]).map(x=>({userId:x.user_id,role:x.role,joinedAt:x.created_at}));
+      const invited=(ir.ok?ir.data||[]:[]).map(x=>({inviteId:x.id,email:x.invite_email,role:x.role,invitedAt:x.created_at,joinedAt:null}));
+      return withCookies(json(200,{ok:true,workspace:w,membership,members:[...joined,...invited],flags:{allowedBuilderRoles:['owner','admin','developer'],maxTeamMembersDefault:5,maxCustomToolsPerTeam:10},paymentGateway:{status:'off'}}),s.setCookies);
+    }
+    if(req.method==='POST'){
+      if(!['owner','admin'].includes(String(membership.role||'')))return withCookies(json(403,{ok:false,error:'Admin role required to manage team members.',code:'TEAM_ADMIN_REQUIRED'}),s.setCookies);
+      const b=await req.json().catch(()=>({})),email=String(b.email||'').trim().toLowerCase(),role=['viewer','developer','admin'].includes(String(b.role||''))?String(b.role):'viewer';
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return withCookies(json(400,{ok:false,error:'Enter a valid member email.'}),s.setCookies);
+      const existing=await rest(env,s,`aethex_team_invites?workspace_id=eq.${encodeURIComponent(w.id)}&invite_email=eq.${encodeURIComponent(email)}&select=*&limit=1`);
+      if(!(existing.ok&&Array.isArray(existing.data)&&existing.data[0])){
+        const [membersCount,invitesCount]=await Promise.all([
+          rest(env,s,`aethex_workspace_members?workspace_id=eq.${encodeURIComponent(w.id)}&select=user_id`),
+          rest(env,s,`aethex_team_invites?workspace_id=eq.${encodeURIComponent(w.id)}&status=eq.pending&select=id`)
+        ]);
+        const used=(Array.isArray(membersCount.data)?membersCount.data.length:0)+(Array.isArray(invitesCount.data)?invitesCount.data.length:0);
+        if(used>=5)return withCookies(json(403,{ok:false,error:'Team seat limit reached.'}),s.setCookies);
+      }
+      const rr=await rest(env,s,`aethex_team_invites?on_conflict=workspace_id,invite_email`,{method:'POST',body:{workspace_id:w.id,invited_by:s.user.id,invite_email:email,role,status:'pending'},prefer:'resolution=merge-duplicates,return=representation'});
+      const item=Array.isArray(rr.data)?rr.data[0]:rr.data;
+      return withCookies(rr.ok?json(200,{ok:true,member:item?{inviteId:item.id,email:item.invite_email,role:item.role,invitedAt:item.created_at,joinedAt:null}:null}):json(rr.status,{ok:false,error:rr.data?.message||'Could not save team invite.'}),s.setCookies);
+    }
+    return withCookies(json(405,{ok:false,error:'Method not allowed.'}),s.setCookies);
   }
   if(p==='/api/team/tools'){
     if(req.method==='GET'){const r=await rest(env,s,`aethex_team_tools?workspace_id=eq.${w.id}&select=*&order=created_at.desc`);const tools=(r.data||[]).map(x=>({id:x.id,toolName:x.tool_name,toolSlug:x.tool_slug,accessLevel:x.access_level,isActive:x.is_active,executionScript:x.execution_script}));return withCookies(r.ok?json(200,{ok:true,workspace:w,tools,flags:{allowedBuilderRoles:['owner','admin','developer'],maxCustomToolsPerTeam:10}}):json(r.status,{ok:false,error:r.data?.message||'Team tools unavailable.'}),s.setCookies);}
-    if(req.method==='POST'){const b=await req.json().catch(()=>({}));const name=String(b.toolName||'Team tool').slice(0,100),slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'tool';const r=await rest(env,s,'aethex_team_tools',{method:'POST',body:{workspace_id:w.id,created_by:s.user.id,tool_name:name,tool_slug:slug+'-'+Date.now().toString(36),execution_script:b.executionScript||{},access_level:'team_only',is_active:true}});return withCookies(r.ok?json(201,{ok:true,tool:Array.isArray(r.data)?r.data[0]:r.data}):json(r.status,{ok:false,error:r.data?.message||'Could not create team tool.'}),s.setCookies);}
+    if(req.method==='POST'){const membership=await currentMembership(env,s,w.id);if(!membership||!['owner','admin','developer'].includes(String(membership.role||'')))return withCookies(json(403,{ok:false,error:'Builder role required to create team tools.',code:'TEAM_BUILDER_REQUIRED'}),s.setCookies);const b=await req.json().catch(()=>({}));const name=String(b.toolName||'Team tool').slice(0,100),slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'tool';const r=await rest(env,s,'aethex_team_tools',{method:'POST',body:{workspace_id:w.id,created_by:s.user.id,tool_name:name,tool_slug:slug+'-'+Date.now().toString(36),execution_script:b.executionScript||{},access_level:'team_only',is_active:true}});return withCookies(r.ok?json(201,{ok:true,tool:Array.isArray(r.data)?r.data[0]:r.data}):json(r.status,{ok:false,error:r.data?.message||'Could not create team tool.'}),s.setCookies);}
   }
   if(p==='/api/team/feed'){
     if(req.method==='GET'){const r=await rest(env,s,`aethex_team_feed?workspace_id=eq.${w.id}&select=*&order=created_at.desc&limit=100`);const feed=(r.data||[]).map(x=>({id:x.id,userId:x.user_id,type:x.type,text:x.text,toolId:x.tool_id,createdAt:x.created_at}));return withCookies(r.ok?json(200,{ok:true,workspace:w,feed}):json(r.status,{ok:false,error:r.data?.message||'Team feed unavailable.'}),s.setCookies);}
-    if(req.method==='POST'){const b=await req.json().catch(()=>({}));const r=await rest(env,s,'aethex_team_feed',{method:'POST',body:{workspace_id:w.id,user_id:s.user.id,type:String(b.type||'message'),text:String(b.text||'').slice(0,4000)}});return withCookies(r.ok?json(201,{ok:true,item:Array.isArray(r.data)?r.data[0]:r.data}):json(r.status,{ok:false,error:r.data?.message||'Could not post to team feed.'}),s.setCookies);}
+    if(req.method==='POST'){const b=await req.json().catch(()=>({}));const text=String(b.text||'').trim().slice(0,4000);if(!text)return withCookies(json(400,{ok:false,error:'Team post cannot be empty.'}),s.setCookies);const type=['message','announcement','tool_discussion','approval_note'].includes(String(b.type||''))?String(b.type):'message';const r=await rest(env,s,'aethex_team_feed',{method:'POST',body:{workspace_id:w.id,user_id:s.user.id,type,text}});return withCookies(r.ok?json(201,{ok:true,item:Array.isArray(r.data)?r.data[0]:r.data}):json(r.status,{ok:false,error:r.data?.message||'Could not post to team feed.'}),s.setCookies);}
   }
   if(p==='/api/team/tools/run'&&req.method==='POST'){
     const b=await req.json().catch(()=>({}));const r=await rest(env,s,`aethex_team_tools?id=eq.${encodeURIComponent(String(b.toolId||''))}&workspace_id=eq.${w.id}&select=*&limit=1`);const tool=Array.isArray(r.data)?r.data[0]:null;
     if(!r.ok||!tool)return withCookies(json(404,{ok:false,error:'Team tool not found.'}),s.setCookies);
     const template=String(tool.execution_script?.promptTemplate||'{{topic}}'),topic=String(b.input?.topic||'');return withCookies(json(200,{ok:true,result:{output:{prompt:template.replace(/\{\{topic\}\}/g,topic)}}}),s.setCookies);
   }
-  return json(405,{ok:false,error:'Unsupported team action.'});
+  return withCookies(json(405,{ok:false,error:'Unsupported team action.'}),s.setCookies);
+}
+async function userToolLinksApi(req,env){
+  const s=await session(req,env);if(!s.user)return withCookies(json(401,{ok:false,error:'Sign in to use private Aethex tools.',code:'AUTH_REQUIRED'}),s.setCookies);
+  const key='private_tool_links';
+  const load=async()=>{const r=await rest(env,s,`aethex_app_settings?user_id=eq.${encodeURIComponent(s.user.id)}&setting_key=eq.${key}&select=*&limit=1`);const row=r.ok&&Array.isArray(r.data)?r.data[0]||null:null;const links=Array.isArray(row?.setting_value?.links)?row.setting_value.links:[];return {r,row,links};};
+  if(req.method==='GET'){const x=await load();return withCookies(x.r.ok?json(200,{ok:true,links:x.links.map(v=>({id:v.id,toolName:v.toolName,toolSlug:'aethex-native',authType:'aethex-native',credentialStatus:'no external credential',paymentMode:'aethex-native',createdAt:v.createdAt,updatedAt:v.updatedAt,status:v.status||'ready'}))}):json(x.r.status,{ok:false,error:x.r.data?.message||'Private tools unavailable.'}),s.setCookies);}
+  if(req.method!=='POST')return withCookies(json(405,{ok:false,error:'Method not allowed.'}),s.setCookies);
+  const b=await req.json().catch(()=>({}));
+  if(b.endpoint||b.url||b.secret||b.apiKey||b.api_key||b.authType)return withCookies(json(400,{ok:false,error:'External endpoints and credentials are disabled. Use a native Aethex capability.'}),s.setCookies);
+  const x=await load();if(!x.r.ok)return withCookies(json(x.r.status,{ok:false,error:x.r.data?.message||'Private tools unavailable.'}),s.setCookies);
+  let links=[...x.links],result=null;
+  if(String(b.action||'link')==='remove'){
+    const id=String(b.id||b.linkId||'');links=links.filter(v=>String(v.id)!==id);result={removed:true,id};
+  }else{
+    const toolName=String(b.toolName||b.name||'').trim().slice(0,120),nativePrompt=String(b.nativePrompt||'').trim().slice(0,6000);
+    if(!toolName||!nativePrompt)return withCookies(json(400,{ok:false,error:'toolName and nativePrompt are required.'}),s.setCookies);
+    const now=new Date().toISOString(),id=String(b.id||crypto.randomUUID()),prior=links.find(v=>String(v.id)===id);
+    const next={id,toolName,nativePrompt,status:'ready',createdAt:prior?.createdAt||now,updatedAt:now};
+    links=[next,...links.filter(v=>String(v.id)!==id)].slice(0,100);result={id,toolName,toolSlug:'aethex-native',authType:'aethex-native',credentialStatus:'no external credential',paymentMode:'aethex-native',createdAt:next.createdAt,updatedAt:next.updatedAt,status:'ready'};
+  }
+  let saved;
+  if(x.row)saved=await rest(env,s,`aethex_app_settings?id=eq.${encodeURIComponent(x.row.id)}`,{method:'PATCH',body:{setting_value:{links},updated_at:new Date().toISOString()}});
+  else saved=await rest(env,s,'aethex_app_settings',{method:'POST',body:{user_id:s.user.id,setting_key:key,setting_value:{links}}});
+  if(!saved.ok)return withCookies(json(saved.status,{ok:false,error:saved.data?.message||'Could not save private tool.'}),s.setCookies);
+  return withCookies(json(200,{ok:true,link:result,removed:String(b.action||'')==='remove'?result:undefined}),s.setCookies);
 }
 const publicTools=[
  {id:'youtube-channel-audit',title:'Aethex YouTube Audit',description:'Public-data YouTube channel audit.',status:'beta',category:'research',enabled:true},
@@ -200,7 +270,7 @@ async function websiteHealth(input){
   const html=(await r.text()).slice(0,1000000),h=r.headers;
   const tests=[
     ['HTTPS',u.protocol==='https:','Uses HTTPS.','Use HTTPS for transport security.'],
-    ['Title',/<title[^>]*>[^<]{3,}</title>/i.test(html),'A page title is present.','Add a descriptive <title>.'],
+    ['Title',/<title[^>]*>[^<]{3,}<\/title>/i.test(html),'A page title is present.','Add a descriptive <title>.'],
     ['Description',/<meta[^>]+name=["']description["'][^>]+content=["'][^"']{20,}["']/i.test(html)||/<meta[^>]+content=["'][^"']{20,}["'][^>]+name=["']description["']/i.test(html),'Meta description found.','Add a useful meta description.'],
     ['H1',/<h1\b/i.test(html),'H1 found.','Add one clear primary heading.'],
     ['Main',/<main\b/i.test(html),'Main landmark found.','Add a semantic <main> landmark.'],
@@ -247,16 +317,38 @@ async function routeApi(req,env){
   if(p==='/api/memory')return memoryApi(req,env);
   if(p==='/api/automation/jobs'||p.startsWith('/api/automation/jobs/'))return automationsApi(req,env);
   if(p.startsWith('/api/team/'))return teamApi(req,env);
+  if(p==='/api/user/tool-links')return userToolLinksApi(req,env);
   if(p.startsWith('/api/tools/'))return toolsApi(req,env);
   if(p==='/api/ai')return aiApi(req,env);
   if(p==='/api/image')return imageApi(req,env);
   if(p==='/__aethex_cf_gateway_health')return json(200,{ok:true,mode:'cloudflare-native',supabaseConfigured:Boolean(cfg(env)),aiConfigured:Boolean(env.OPENAI_API_KEY),productionIntegrationVerified:false});
   return json(404,{ok:false,error:'No Cloudflare API adapter is registered for this route.',code:'CLOUDFLARE_API_ROUTE_MISSING',path:p});
 }
+function privateRouteKind(pathname){
+  if(/^(?:\/owner|\/admin)(?:\/|$)/.test(pathname))return 'owner';
+  if(/^\/team(?:\/|$)/.test(pathname))return 'team';
+  return '';
+}
+function protectedRedirect(url,next){
+  const target=new URL('/account',url);
+  target.searchParams.set('next',next);
+  const h=new Headers({'location':target.toString(),'cache-control':'no-store','x-robots-tag':'noindex, nofollow, noarchive'});
+  return new Response(null,{status:302,headers:h});
+}
+async function serveProtectedPage(request,env,url,kind){
+  const s=await session(request,env);
+  if(!s.user)return withCookies(protectedRedirect(url,url.pathname+url.search),s.setCookies);
+  if(kind==='owner'&&accountShape(env,s.user).role!=='owner'){
+    return withCookies(json(404,{ok:false,error:'Not found.',code:'NOT_FOUND'}),s.setCookies);
+  }
+  return withCookies(await serveAsset(request,env,url),s.setCookies);
+}
 export default{
   async fetch(request,env){
     const url=new URL(request.url);
     if(url.pathname.startsWith('/api/')||url.pathname==='/__aethex_cf_gateway_health')return routeApi(request,env);
+    const kind=privateRouteKind(url.pathname);
+    if(kind)return serveProtectedPage(request,env,url,kind);
     return serveAsset(request,env,url);
   }
 };
