@@ -1,0 +1,5 @@
+# Provenance and scope
+
+Derived owner workflow and product requirements from the available September 19 AethexFlow public source and owner-training addendum (project author materials). Reused unchanged browser bridge from `AethexFlow-AI-FULL-NETLIFY-2026-09-19.zip/local-bridge`; read existing `docs/task-navigation/NAVIGATION-AND-EXECUTION-CONTRACT.md`, `site/data/task-recipes.json` and `04_QURAN_GUIDED_REASONING_AND_HUMAN_UNDERSTANDING.md`. The 302-item task catalog is documentation, NOT 302 working tools. Only directly implemented mini capabilities are enabled. No private Council artifacts or credentials included.
+
+Upstream language model: Qwen3.5-0.8B open-weight, Apache-2.0, obtained separately through official Ollama model registry. Ollama Modelfile changes prompt/runtime settings; it does not modify base weights or imply fine-tuning. Locally trained small command classifier included in `model/intent-weights.json` (original AethexFlow examples). Quran verse references are thematic pointers; original full Quran corpus not bundled or reproduced.
