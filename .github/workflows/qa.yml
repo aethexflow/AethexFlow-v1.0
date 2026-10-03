@@ -1,4 +1,4 @@
-name: AethexFlow AI source QA
+name: AethexFlow Cloudflare source QA
 on:
   push:
   pull_request:
@@ -15,9 +15,7 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: TypeScript check
-        run: npm run check
-      - name: Test and build
-        run: npm test
-      - name: Reproducible clean build
-        run: npm run qa:netlify-clean
+      - name: Cloudflare source QA
+        run: npm run qa:cloudflare
+      - name: Build Cloudflare package
+        run: npm run build:cloudflare

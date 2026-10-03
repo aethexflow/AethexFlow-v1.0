@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-10-02",
+  "findings": [
+    {
+      "id": "AFX-001",
+      "area": "production",
+      "priority": "P0-verification",
+      "status": "open",
+      "summary": "One TLS diagnostic path failed while independent HTTPS/HTTP checks succeed; verify again at release gate."
+    },
+    {
+      "id": "AFX-002",
+      "area": "email-domain",
+      "priority": "P2",
+      "status": "open",
+      "summary": "SPF missing for aethexflow.online."
+    },
+    {
+      "id": "AFX-003",
+      "area": "email-domain",
+      "priority": "P2",
+      "status": "open",
+      "summary": "DMARC missing for aethexflow.online."
+    },
+    {
+      "id": "AFX-005",
+      "area": "supabase-nonprod",
+      "priority": "P1",
+      "status": "fixed_verified",
+      "summary": "Removed anon/authenticated/public execution of exposed SECURITY DEFINER RPC and locked direct Data API grants."
+    },
+    {
+      "id": "AFX-006",
+      "area": "supabase-nonprod",
+      "priority": "P1",
+      "status": "contained",
+      "summary": "RLS tables have no user policies; direct anon/authenticated grants were revoked so project remains server-only until an explicit access model is designed."
+    },
+    {
+      "id": "AFX-007",
+      "area": "supabase-nonprod-storage",
+      "priority": "P1",
+      "status": "contained",
+      "summary": "Private bucket has no client policies; service-role-only usage remains possible."
+    },
+    {
+      "id": "AFX-008",
+      "area": "seo-rendering",
+      "priority": "P2",
+      "status": "fix_in_branch",
+      "summary": "Initial HTML is too JS-dependent; branch adds meaningful static fallback content and stronger discovery metadata."
+    },
+    {
+      "id": "AFX-009",
+      "area": "ui",
+      "priority": "P2",
+      "status": "fix_in_branch",
+      "summary": "Public navigation/copy exposed internal/defensive terminology; branch simplifies labels, removes public Live Ops navigation, and makes browser onboarding user-facing."
+    }
+  ]
+}

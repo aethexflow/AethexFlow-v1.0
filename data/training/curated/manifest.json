@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-10-02",
+  "authority_order": [
+    "product_baseline.json",
+    "capability_registry.json",
+    "phase1_operational_findings.json",
+    "evidence_policy.json"
+  ],
+  "datasets": [
+    {
+      "file": "product_baseline.json",
+      "classification": "verified_live_and_source",
+      "purpose": "Current product identity, production repo/database, auth and data boundaries"
+    },
+    {
+      "file": "capability_registry.json",
+      "classification": "mixed_with_explicit_status",
+      "purpose": "Capability inventory with evidence-backed status"
+    },
+    {
+      "file": "phase1_operational_findings.json",
+      "classification": "verified_audit",
+      "purpose": "Current Phase 1 findings and remediation state"
+    },
+    {
+      "file": "evidence_policy.json",
+      "classification": "policy",
+      "purpose": "Evidence precedence and anti-overclaim rules"
+    }
+  ],
+  "legacy_sources": [
+    {
+      "file": "../aethexflow_master_knowledge_pack.md",
+      "classification": "deprecated_or_historical",
+      "default_import": false
+    },
+    {
+      "file": "../aethexflow_core_memory.json",
+      "classification": "roadmap_and_targets",
+      "default_import": false
+    },
+    {
+      "file": "../aethexflow_ai_core_memory.md",
+      "classification": "historical_architecture",
+      "default_import": false
+    }
+  ],
+  "ingestion_rules": [
+    "Curated datasets are authoritative by default.",
+    "Legacy files require explicit owner review and must remain candidate-only.",
+    "No item becomes active without owner approval.",
+    "Production/runtime evidence overrides source assertions and roadmap targets.",
+    "Secrets, credentials, tokens and private customer data must never be ingested."
+  ]
+}

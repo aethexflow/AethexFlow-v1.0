@@ -19,7 +19,6 @@ import { renderVideo,applyVideoMode } from './video.js';
 import { renderOwner } from './owner.js';
 import { renderPalestine } from './palestine.js';
 import { renderConnectors } from './connectors.js';
-import { renderOwnerCommand } from './owner-command.js';
 import { designConsoleHtml, bindDesignConsole, userToolLinkerHtml, bindUserToolLinker, connectorLightsPanelHtml, bindConnectorLights } from './panel-extras.js';
 import { currentPublicConfig, getPublicConfig } from './public-config.js';
 import { updateSeo } from './seo.js';
@@ -42,10 +41,10 @@ const PORTAL_STATE_KEY='aethexflow.interactive.workspace.r64.v1';
 const titles: Record<ViewName, string> = {
   dashboard: 'Dashboard', 'my-workspace':'Workspace + Free Studio', chat: 'AethexFlow AI', browser: 'In-app Browser', tools: 'Tools', team: 'Team', image: 'Image Studio',
   video: 'Video Studio', automations: 'Automations', projects: 'Projects', library: 'Library',
-  account: 'Account', memory: 'Memory', settings: 'Settings', palestine: 'Palestine', 'owner-command': 'Live Ops', info: 'AethexFlow'
+  account: 'Account', memory: 'Memory', settings: 'Settings', palestine: 'Evidence Library', 'owner-command': 'Owner Console', info: 'AethexFlow'
 };
 
-if (location.pathname.startsWith('/vqxmtprnkswzfdhy')) renderOwner(app);
+if (/^\/(?:owner|admin)(?:\/|$)/.test(location.pathname) || location.pathname.startsWith('/vqxmtprnkswzfdhy')) renderOwner(app);
 else boot();
 
 function boot() {
@@ -105,8 +104,10 @@ async function syncAccountTopbar() {
     const d = await api.get('/api/account-auth');
     b.textContent = d?.authenticated ? 'Account' : 'Sign in';
     b.setAttribute('aria-label', d?.authenticated ? 'Open your AethexFlow account' : 'Sign in or create an AethexFlow account');
+    const owner=$('#ownerEntry');if(owner)owner.classList.toggle('runtime-hidden',d?.account?.role!=='owner');
   } catch {
     b.textContent = 'Sign in';
+    $('#ownerEntry')?.classList.add('runtime-hidden');
   }
 }
 
@@ -130,6 +131,7 @@ function applyPublicRuntimeConfig(cfg:any){
 }
 
 function navigate(v: ViewName, push = false) {
+  if (v === 'owner-command') { location.href = '/owner'; return; }
   state.view = v;
   $$('.view').forEach(x => x.classList.remove('active'));
   $(`#view-${v}`)?.classList.add('active');
@@ -145,7 +147,6 @@ function navigate(v: ViewName, push = false) {
   if (v === 'my-workspace') void renderPrivateWorkspace($('#view-my-workspace')!);
   if (v === 'settings') renderSettings();
   if (v === 'palestine') renderPalestine($('#view-palestine')!);
-  if (v === 'owner-command') renderOwnerCommand($('#view-owner-command')!);
   if (v === 'projects') renderProjects();
   if (v === 'library') { renderLibrary(); void syncLibraryFromServer(); }
   if (v === 'memory') void renderMemory($('#view-memory')!);
@@ -243,46 +244,55 @@ function renderHistory() {
 }
 
 function renderDashboard() {
-    const el = $('#view-dashboard')!;
-    const chats = state.sessions.slice(0, 4);
-    const projects = state.projects.slice(0, 3);
-    const portal = readPortalState();
-    const range = portal.analyticsRange || '7d';
-    const metrics = workspaceMetrics(range);
-    const statusBoard = renderWorkflowBoard(portal);
-    const uploadCount = portal.assets?.length || 0;
-    const notificationCount = portal.notifications?.length || 0;
-    el.innerHTML = `<div class="dashboard dashboard-r64" aria-labelledby="dashboardTitle">
-      <div class="dashboard-head dashboard-hero-r64">
-        <div><span class="eyebrow">AETHEXFLOW AI PLATFORM</span><h1 id="dashboardTitle">Simple AI tools for real digital work.</h1><p>Chat, audit, research, organize files, run focused utilities, submit assets, track work, and keep project context together. This is the public AethexFlow AI tools workspace — not an agency portal.</p><div class="dashboard-hero-actions"><button class="primary" id="dashboardNewChat">＋ New chat</button><button class="ghost" data-view="tools">Explore tools</button><button class="ghost" data-view="team">Team panel</button><button class="ghost" id="dashboardThemeToggle">${state.settings.theme==='dark'?'Light mode':'Dark mode'}</button><button class="ghost" data-view="account">${portal.authenticated?'Account dashboard':'Login / Signup'}</button></div></div>
-        <aside class="panel mini-auth-card" aria-live="polite"><span class="eyebrow">DASHBOARD STATE</span><b id="dashboardAuthState">Checking session…</b><small id="dashboardAuthHint">Protected cloud features need sign-in; local tools still work.</small><div class="mini-badges"><span>${state.projects.length} projects</span><span>${state.library.length} library items</span><span>${state.sessions.length} chats</span></div></aside>
-      </div>
-      <section class="dashboard-consult panel" aria-labelledby="consultTitle"><div><span class="eyebrow">TASK STARTER</span><h2 id="consultTitle">What outcome do you need?</h2><p class="status">Describe the task. AethexFlow will choose the simplest reliable route and keep limitations visible.</p></div><form id="dashboardConsult" class="dashboard-consult-form"><label class="sr-only" for="dashboardPrompt">Ask AethexFlow a question</label><textarea id="dashboardPrompt" rows="2" maxlength="20000" placeholder="Example: check this website, make a client report, improve this copy, summarize this file…"></textarea><button class="primary">Ask AethexFlow</button></form></section>
-      <section class="dashboard-grid dashboard-grid-wide">
-        <article class="panel analytics-card" aria-labelledby="workspaceAnalyticsTitle"><div class="row between"><div><span class="eyebrow">INTERACTIVE WORKSPACE SIGNALS</span><h2 id="workspaceAnalyticsTitle">Live local analytics preview</h2></div><div class="segmented" role="group" aria-label="Date range">${['7d','30d','90d'].map(x=>`<button class="tiny ${range===x?'active':''}" data-range="${x}">${x}</button>`).join('')}</div></div><p class="status">Uses real local workspace counts only. No fake revenue, CTR, or YouTube analytics are displayed.</p><div class="analytics-metrics"><span><b>${metrics.chats}</b><small>Chats</small></span><span><b>${metrics.projects}</b><small>Projects</small></span><span><b>${metrics.library}</b><small>Library</small></span><span><b>${metrics.tasks}</b><small>Tracked tasks</small></span></div><div class="chart-wrap" title="Local workspace activity preview">${renderLocalChart(metrics.series)}</div></article>
-        <article class="panel calculator-card" aria-labelledby="estimateTitle"><span class="eyebrow">WORKFLOW ESTIMATOR</span><h2 id="estimateTitle">Interactive package calculator</h2><p class="status">Planning aid only. Final price/scope still requires human confirmation.</p><label class="field"><span>Videos / tasks per month</span><input id="calcTasks" type="range" min="1" max="30" value="${portal.calc?.tasks||8}"><output id="calcTasksOut"></output></label><label class="field"><span>Complexity</span><select id="calcComplexity"><option value="simple">Simple</option><option value="standard">Standard</option><option value="advanced">Advanced</option></select></label><label class="field"><span>Add-ons</span><select id="calcAddon"><option value="none">None</option><option value="thumbs">Thumbnails / creatives</option><option value="ops">Ops + reports</option></select></label><div class="estimate-result" id="estimateResult"></div></article>
-      </section>
-      <section class="dashboard-grid dashboard-grid-wide">
-        <article class="panel audit-form-card" aria-labelledby="auditFormTitle"><span class="eyebrow">LIVE TOOL FORM</span><h2 id="auditFormTitle">Channel / website audit request</h2><p class="status">Validates input and sends a structured request into AethexFlow Chat; the actual report is not marked verified until the tool/API returns evidence.</p><form id="auditRequestForm" class="stack"><label class="field"><span>URL</span><input id="auditUrl" type="url" placeholder="https://youtube.com/@channel or https://example.com" required></label><label class="field"><span>Goal / niche</span><input id="auditGoal" type="text" maxlength="180" placeholder="Example: improve retention, SEO, trust, packaging"></label><button class="primary">Start audit in Chat</button><p class="status" id="auditFormStatus"></p></form></article>
-        <article class="panel dropzone-card" aria-labelledby="assetDropTitle"><div class="row between"><div><span class="eyebrow">ASSET SUBMISSION</span><h2 id="assetDropTitle">File upload dropzone</h2></div><b>${uploadCount}</b></div><p class="status">Text/data files are saved to Library. Media files are tracked as local asset records unless cloud storage is configured.</p><label class="asset-drop" id="assetDrop"><input id="assetFiles" type="file" multiple hidden><span>Drop files here or click to choose</span><small>Scripts, briefs, brand files, thumbnails, sample videos</small><progress id="assetProgress" value="0" max="100"></progress></label><div class="asset-list">${(portal.assets||[]).slice(0,4).map((a:any)=>`<div><b>${esc(a.name)}</b><small>${esc(a.type||'file')} · ${Math.max(1,Math.round((a.size||0)/1024))} KB</small></div>`).join('')||'<p class="status">No submitted assets yet.</p>'}</div></article>
-      </section>
-      <section class="dashboard-grid dashboard-grid-wide">
-        <article class="panel workflow-card" aria-labelledby="workflowTitle"><div class="row between"><div><span class="eyebrow">WORKFLOW TRACKER</span><h2 id="workflowTitle">Client/project order & approval board</h2></div><button class="ghost" id="addWorkflowItem">Add sample task</button></div><p class="status">Local-first Kanban tracker for real work stages. Move items as drafts become ready, approved, or published.</p>${statusBoard}</article>
-        <article class="panel integrations-card" aria-labelledby="integrationsTitle"><div class="row between"><div><span class="eyebrow">INTEGRATIONS</span><h2 id="integrationsTitle">Connection manager</h2></div><button class="text-button" data-view="settings">Settings</button></div><div class="integration-list"><div><b>Google Account</b><span id="googleConnectBadge" class="badge pending">Checking…</span><button class="tiny" id="googleConnectBtn">Connect</button></div><div><b>YouTube channel</b><span class="badge muted">Not connected</span><button class="tiny" id="youtubeConnectBtn">Prepare OAuth</button></div><div><b>StreamYard / Live ops</b><span class="badge muted">Manual</span><button class="tiny" id="streamyardHelpBtn">Setup note</button></div></div><div class="notification-center"><div class="row between"><b>Notifications</b><button class="tiny" id="clearNotifications">Clear</button></div><div id="dashboardNotifications">${(portal.notifications||[]).slice(0,5).map((n:any)=>`<p>${esc(n.text)} <small>${new Date(n.at).toLocaleTimeString()}</small></p>`).join('')||'<p class="status">No workflow notifications yet.</p>'}</div><small>${notificationCount} stored event${notificationCount===1?'':'s'}</small></div></article>
-      </section>
-      <section class="dashboard-grid dashboard-grid-wide">
-        ${designConsoleHtml('publicDesignConsole','AethexFlow AI Design Console')}
-        ${userToolLinkerHtml('publicUserToolLinker','Link private tools to AethexFlow Store')}
-      </section>
-      <section class="dashboard-grid dashboard-grid-wide">
-        ${connectorLightsPanelHtml('publicConnectorLights','AethexFlow connector lights')}
-      </section>
-      <div class="dashboard-grid"><section class="panel" aria-labelledby="dashboardChatsTitle"><div class="row between"><div><span class="eyebrow">RECENT</span><h2 id="dashboardChatsTitle">Recent chats</h2></div><button class="text-button" data-view="chat">Open chat</button></div><div class="dashboard-list">${chats.map(s=>`<button class="dashboard-row" data-dashboard-session="${esc(s.id)}"><span>${esc(s.title)}</span><small>${new Date(s.updatedAt).toLocaleDateString()}</small></button>`).join('')||'<p class="status">No saved chats yet. Start a new conversation.</p>'}</div></section><section class="panel" aria-labelledby="dashboardProjectsTitle"><div class="row between"><div><span class="eyebrow">ORGANIZE</span><h2 id="dashboardProjectsTitle">Projects</h2></div><button class="text-button" data-view="projects">View all</button></div><div class="dashboard-list">${projects.map(p=>`<button class="dashboard-row" data-dashboard-project="${esc(p.id)}"><span>${esc(p.name)}</span><small>${esc(p.notes||'Project notes')}</small></button>`).join('')||'<p class="status">No projects yet. Add one to keep work together.</p>'}</div></section><section class="panel" aria-labelledby="dashboardToolsTitle"><div class="row between"><div><span class="eyebrow">FOCUSED TOOLS</span><h2 id="dashboardToolsTitle">Ready utilities</h2></div><button class="text-button" data-view="tools">View all</button></div><div class="dashboard-tool-links"><button data-dashboard-tool="youtube">YouTube Audit <small>Public channel signals</small></button><button data-dashboard-tool="website">Website Health <small>SEO and trust checks</small></button><button data-dashboard-tool="shorts">Shorts Creator <small>Local 9:16 export</small></button><button data-dashboard-tool="dubbing">Dubbing Studio <small>Supplied audio track</small></button></div></section></div>
-    </div>`;
-    bindDashboardR64(el);
-    bindDesignConsole(el,'publicDesignConsole');
-    bindUserToolLinker(el,'publicUserToolLinker');
-    bindConnectorLights(el,'publicConnectorLights');
+  const el = $('#view-dashboard')!;
+  const chats = state.sessions.slice(0, 5);
+  const projects = state.projects.slice(0, 4);
+  el.innerHTML=`<div class="premium-dashboard">
+    <section class="premium-hero">
+      <div class="premium-hero-copy"><span class="eyebrow">AETHEXFLOW WORKSPACE</span><h1>One place to move work forward.</h1><p>Chat, research, create, organize, and run focused tools without switching between disconnected screens.</p><div class="premium-actions"><button class="primary" id="premiumNewChat">New conversation</button><button class="ghost" data-view="tools">Open tools</button><button class="ghost" data-view="projects">Projects</button><button class="ghost" data-view="team">Team</button></div></div>
+      <aside class="premium-health" id="premiumHealth"><div class="premium-health-head"><span>Workspace status</span><span class="status-dot pending"></span></div><b>Checking Cloudflare services…</b><small>Account, Supabase data, AI and tools</small></aside>
+    </section>
+    <section class="premium-metrics">
+      <article><span>Conversations</span><b>${state.sessions.length}</b><small>Recent work and decisions</small></article>
+      <article><span>Projects</span><b>${state.projects.length}</b><small>Organized workspaces</small></article>
+      <article><span>Library</span><b>${state.library.length}</b><small>Files and references</small></article>
+      <article><span>Mode</span><b>${state.settings.privacyMode==='strict'?'Strict':'Balanced'}</b><small>Current privacy routing</small></article>
+    </section>
+    <section class="premium-grid">
+      <article class="premium-card premium-card-wide"><div class="premium-card-head"><div><span class="eyebrow">START</span><h2>What do you need to finish?</h2></div><span class="premium-chip">AethexFlow AI</span></div><form id="premiumPrompt" class="premium-prompt"><textarea id="premiumPromptText" rows="3" maxlength="20000" placeholder="Describe the outcome, problem, file, website, or task…"></textarea><button class="primary">Start with AI</button></form><div class="premium-shortcuts"><button data-view="image"><span>◇</span><b>Create image</b><small>Generate or refine visuals</small></button><button data-view="video"><span>▶</span><b>Edit video</b><small>Local-first production tools</small></button><button data-view="tools"><span>⌘</span><b>Run a tool</b><small>Audits and utilities</small></button><button data-view="palestine"><span>▰</span><b>Evidence library</b><small>Source-attributed humanitarian records</small></button></div></article>
+      <article class="premium-card"><div class="premium-card-head"><div><span class="eyebrow">RECENT</span><h2>Conversations</h2></div><button class="text-button" data-view="chat">View all</button></div><div class="premium-list">${chats.map(x=>`<button data-dashboard-session="${esc(x.id)}"><span>${esc(x.title||'Untitled chat')}</span><small>${new Date(x.updatedAt).toLocaleDateString()}</small></button>`).join('')||'<p class="status">No saved conversations yet.</p>'}</div></article>
+      <article class="premium-card"><div class="premium-card-head"><div><span class="eyebrow">ACTIVE WORK</span><h2>Projects</h2></div><button class="text-button" data-view="projects">View all</button></div><div class="premium-list">${projects.map(x=>`<button data-dashboard-project="${esc(x.id)}"><span>${esc(x.name)}</span><small>${esc(x.notes||'No project note')}</small></button>`).join('')||'<p class="status">Create a project to keep work together.</p>'}</div></article>
+    </section>
+    <section class="premium-service-grid" id="premiumServiceGrid">
+      <article><span>Account</span><b>Checking…</b><small>Supabase Auth</small></article>
+      <article><span>Memory</span><b>Checking…</b><small>Private RLS data</small></article>
+      <article><span>Tools</span><b>Checking…</b><small>Cloudflare registry</small></article>
+      <article><span>AI</span><b>Checking…</b><small>Cloudflare provider</small></article>
+    </section>
+  </div>`;
+  $('#premiumNewChat')!.onclick=()=>{setActiveProject(null);clearMessages();renderChat();renderHistory();navigate('chat',true);};
+  $('#premiumPrompt')!.addEventListener('submit',e=>{e.preventDefault();const v=$<HTMLTextAreaElement>('#premiumPromptText')!.value.trim();if(!v)return;navigate('chat',true);const ta=$<HTMLTextAreaElement>('#prompt');if(ta){ta.value=v;ta.focus();}});
+  el.querySelectorAll<HTMLElement>('[data-dashboard-session]').forEach(btn=>btn.onclick=()=>{loadSession(btn.dataset.dashboardSession||'');renderChat();renderHistory();navigate('chat',true);});
+  el.querySelectorAll<HTMLElement>('[data-dashboard-project]').forEach(btn=>btn.onclick=()=>{setActiveProject(btn.dataset.dashboardProject||null);navigate('projects',true);});
+  void hydratePremiumDashboard(el);
+}
+async function hydratePremiumDashboard(el:HTMLElement){
+  const health=el.querySelector<HTMLElement>('#premiumHealth'),grid=el.querySelector<HTMLElement>('#premiumServiceGrid');if(!health||!grid)return;
+  const [gateway,account,memory,tools]=await Promise.all([
+    api.get('/__aethex_cf_gateway_health').catch((e:any)=>({ok:false,error:e.message})),
+    api.get('/api/account-auth').catch((e:any)=>({ok:false,error:e.message})),
+    api.get('/api/memory?action=status').catch((e:any)=>({ok:false,error:e.message})),
+    api.get('/api/tools/registry?surface=website').catch((e:any)=>({ok:false,error:e.message,tools:[]})),
+  ]);
+  const ready=Boolean(gateway.ok&&gateway.supabaseConfigured);
+  health.innerHTML=`<div class="premium-health-head"><span>Workspace status</span><span class="status-dot ${ready?'ok':'pending'}"></span></div><b>${ready?'Cloudflare core services ready':'Configuration required'}</b><small>${gateway.aiConfigured?'AI provider connected':'AI provider not configured'} · ${account.authenticated?'Signed in':'Guest mode'}</small>`;
+  const rows=[
+    ['Account',account.authenticated?'Signed in':'Guest',account.authenticated?account.account?.email:'Sign in for protected features'],
+    ['Memory',memory.online?'Ready':account.authenticated?'Unavailable':'Sign in',memory.online?'Supabase RLS':'Private memory requires account access'],
+    ['Tools',tools.ok?`${tools.tools?.length||0} ready`:'Unavailable',tools.ok?'Registry responding':tools.error||'Registry error'],
+    ['AI',gateway.aiConfigured?'Ready':'Needs key',gateway.aiConfigured?'Provider configured':'Add Cloudflare AI provider secret']
+  ];
+  grid.innerHTML=rows.map(([k,v,d])=>`<article><span>${esc(k)}</span><b>${esc(v)}</b><small>${esc(d)}</small></article>`).join('');
 }
 
 function readPortalState(){
@@ -572,7 +582,7 @@ function bindChat() {
             if(f.size>2_000_000)throw new Error('Text/data files must be under 2 MB in this web build.');
             a.text=(await f.text()).slice(0,240000);
           } else if (/\.(pdf|doc|docx|rtf|odt|ppt|pptx|xls|xlsx)$/i.test(f.name)) {
-            if(f.size>2_500_000)throw new Error('Documents must be under 2.5 MB in this Netlify build.');
+            if(f.size>2_500_000)throw new Error('Documents must be under 2.5 MB in the current web workspace.');
             a.data=await readData(f);
           } else throw new Error('Supported: images, PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, TXT, MD, CSV/TSV, JSON, HTML and XML.');
           state.attachments.push(a);renderAttachments();toastRoute(`${a.name} attached.`);
@@ -1237,9 +1247,13 @@ function renderLibrary() {
   };
 }
 
-async function renderAutomations() {
- const el=$('#view-automations')!;
- el.innerHTML=`<div class="content-head"><span class="eyebrow">AUTOMATIONS · LOCAL-FIRST</span><h1>Your workflows</h1><p>Personal tasks and workflow plans must remain on this device. The public website does not submit your workflow prompts to Netlify's durable scheduler.</p></div><section class="panel"><h2>Private workflow builder</h2><p>Open My Workspace, unlock your separate encrypted vault, and create a workflow draft. Review it before approving. This is local task planning, not a background scheduler.</p><p><a class="primary" href="/my-workspace">Open encrypted My Workspace</a></p><p class="status">Real scheduled execution when the app is closed is NOT provided in this local-only mode. A cloud scheduler requires transmitting task details; it has intentionally been disabled for customers.</p></section>`;
+async async function renderAutomations() {
+  const el=$('#view-automations')!;
+  el.innerHTML=`<div class="content-head"><span class="eyebrow">AUTOMATIONS</span><h1>Scheduled workflows</h1><p>Create account-scoped workflow jobs stored in Supabase. A job runs only when its Cloudflare executor is enabled; drafts remain visible and editable as planning records.</p></div><div class="two-col"><section class="panel"><h2>Create automation</h2><form id="automationForm" class="stack"><label class="field"><span>Name</span><input id="automationName" maxlength="140" required placeholder="Weekly content review"></label><label class="field"><span>First run</span><input id="automationFirstRun" type="datetime-local"></label><label class="field"><span>Repeat</span><select id="automationRepeat"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label><label class="field"><span>Task</span><textarea id="automationTask" rows="6" maxlength="12000" required placeholder="Describe exactly what should happen…"></textarea></label><button class="primary">Create automation</button><p id="automationStatus" class="status"></p></form></section><section class="panel"><div class="row between"><h2>Your automations</h2><button class="ghost" id="automationRefresh">Refresh</button></div><div id="automationList" class="list"><p class="status">Loading…</p></div></section></div>`;
+  const load=async()=>{const list=$('#automationList')!;try{const d=await api.get('/api/automation/jobs');const jobs=d.jobs||[];list.innerHTML=jobs.map((x:any)=>`<article class="list-item"><div class="row between"><div><b>${esc(x.name)}</b><p class="status">${esc(x.schedule_type||'once')} · ${esc(x.status||'draft')} ${x.first_run?'· '+esc(new Date(x.first_run).toLocaleString()):''}</p></div><button class="tiny" data-delete-automation="${esc(x.id)}">Delete</button></div><p>${esc(x.task||'')}</p></article>`).join('')||'<p class="status">No automations yet.</p>';list.querySelectorAll<HTMLElement>('[data-delete-automation]').forEach(b=>b.onclick=async()=>{await api.del('/api/automation/jobs/'+encodeURIComponent(b.dataset.deleteAutomation||''));await load();});}catch(e:any){list.innerHTML=`<div class="error"><b>Automations unavailable</b><p>${esc(e.message)}</p></div>`;}};
+  $('#automationRefresh')!.onclick=()=>void load();
+  $('#automationForm')!.addEventListener('submit',async e=>{e.preventDefault();const st=$('#automationStatus')!;st.textContent='Saving…';try{await api.post('/api/automation/jobs',{name:$<HTMLInputElement>('#automationName')!.value.trim(),firstRun:$<HTMLInputElement>('#automationFirstRun')!.value||null,repeat:$<HTMLSelectElement>('#automationRepeat')!.value,task:$<HTMLTextAreaElement>('#automationTask')!.value.trim()});st.textContent='Automation saved.';($<HTMLFormElement>('#automationForm')!).reset();await load();}catch(err:any){st.textContent=err.message;}});
+  await load();
 }
 
 function renderSettings() {
@@ -1247,8 +1261,9 @@ function renderSettings() {
   const voices=['marin','cedar','coral','nova','sage','verse','alloy','ash','ballad','echo','fable','onyx','shimmer'];
   const voiceOptions=voices.map(v=>`<option value="${v}">${v[0].toUpperCase()+v.slice(1)}${v==='marin'||v==='cedar'?' · recommended':''}</option>`).join('');
   el.innerHTML = `<div class="settings-page pro-settings"><div class="content-head settings-head"><span class="eyebrow">SETTINGS</span><h1>Settings</h1><p>Personalize AethexFlow without exposing owner-only provider controls.</p></div><div class="settings-layout">
-    <aside class="settings-nav" aria-label="Settings sections"><button data-settings-target="appearance" class="active">Appearance</button><button data-settings-target="answers">AI & answers</button><button data-settings-target="voice">Voice</button><button data-settings-target="privacy">Privacy</button><button data-settings-target="workspace">Workspace</button><button data-settings-target="integrations">Connected apps</button><button data-settings-target="data">Account & data</button></aside>
+    <aside class="settings-nav" aria-label="Settings sections"><button data-settings-target="status" class="active">System status</button><button data-settings-target="appearance">Appearance</button><button data-settings-target="answers">AI & answers</button><button data-settings-target="voice">Voice</button><button data-settings-target="privacy">Privacy</button><button data-settings-target="workspace">Workspace</button><button data-settings-target="integrations">Connected apps</button><button data-settings-target="data">Account & data</button></aside>
     <div class="settings settings-clean settings-body"><p class="settings-disclosure"><b>Privacy note.</b> Online AI sends your submitted prompt, selected attachments and necessary conversation context to AethexFlow and its configured backend. Local Library excerpts remain off unless you explicitly enable them.</p>
+    <section class="settings-section settings-card" id="settings-status"><div class="settings-section-title"><div><span class="settings-kicker">WORKSPACE STATUS</span><h3>Account & services</h3><p>See what is actually available before relying on a feature.</p></div></div><div class="settings-status-grid" id="settingsCloudStatus"><div><span>Account</span><b>Checking…</b></div><div><span>Cloudflare</span><b>Checking…</b></div><div><span>Supabase</span><b>Checking…</b></div><div><span>AI</span><b>Checking…</b></div></div><div class="settings-links"><button class="ghost" data-view="account">Account</button><button class="ghost" data-view="memory">Memory</button><button class="ghost" data-view="automations">Automations</button><button class="ghost" data-view="team">Team</button></div></section>
     <section class="settings-section settings-card" id="settings-appearance"><div class="settings-section-title"><div><span class="settings-kicker">INTERFACE</span><h3>Appearance</h3><p>Keep the workspace clean, readable and consistent across desktop and mobile.</p></div></div>
       <label class="field"><span>Theme</span><select id="setTheme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <label class="field"><span>Layout density</span><select id="setDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select><small>Compact mode reduces navigation and card spacing without removing controls.</small></label>
