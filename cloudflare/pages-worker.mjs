@@ -65,7 +65,8 @@ async function rest(env,sess,path,{method='GET',body,prefer='return=representati
   const text=await r.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}
   return {ok:r.ok,status:r.status,data};
 }
-function ownerEmails(env){return String(env.AETHEX_OWNER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)}\nfunction accountShape(env,u){const email=String(u.email||'');return {id:u.id,email,email,emailVerified:Boolean(u.email_confirmed_at||u.confirmed_at),plan:'free',role:ownerEmails(env).includes(email.toLowerCase())?'owner':'user',createdAt:u.created_at||''};}
+function ownerEmails(env){return String(env.AETHEX_OWNER_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)}
+function accountShape(env,u){const email=String(u.email||'');return {id:u.id,email,email,emailVerified:Boolean(u.email_confirmed_at||u.confirmed_at),plan:'free',role:ownerEmails(env).includes(email.toLowerCase())?'owner':'user',createdAt:u.created_at||''};}
 async function accountAuth(req,env){
   if(req.method==='GET'){
     const s=await session(req,env);
