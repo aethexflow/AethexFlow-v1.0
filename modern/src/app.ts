@@ -19,7 +19,6 @@ import { renderVideo,applyVideoMode } from './video.js';
 import { renderOwner } from './owner.js';
 import { renderPalestine } from './palestine.js';
 import { renderConnectors } from './connectors.js';
-import { renderOwnerCommand } from './owner-command.js';
 import { designConsoleHtml, bindDesignConsole, userToolLinkerHtml, bindUserToolLinker, connectorLightsPanelHtml, bindConnectorLights } from './panel-extras.js';
 import { currentPublicConfig, getPublicConfig } from './public-config.js';
 import { updateSeo } from './seo.js';
@@ -45,7 +44,7 @@ const titles: Record<ViewName, string> = {
   account: 'Account', memory: 'Memory', settings: 'Settings', palestine: 'Evidence Library', 'owner-command': 'Owner Console', info: 'AethexFlow'
 };
 
-if (/^\/owner(?:\/|$)/.test(location.pathname) || location.pathname.startsWith('/vqxmtprnkswzfdhy')) renderOwner(app);
+if (/^\/(?:owner|admin)(?:\/|$)/.test(location.pathname) || location.pathname.startsWith('/vqxmtprnkswzfdhy')) renderOwner(app);
 else boot();
 
 function boot() {
@@ -132,6 +131,7 @@ function applyPublicRuntimeConfig(cfg:any){
 }
 
 function navigate(v: ViewName, push = false) {
+  if (v === 'owner-command') { location.href = '/owner'; return; }
   state.view = v;
   $$('.view').forEach(x => x.classList.remove('active'));
   $(`#view-${v}`)?.classList.add('active');
@@ -147,7 +147,6 @@ function navigate(v: ViewName, push = false) {
   if (v === 'my-workspace') void renderPrivateWorkspace($('#view-my-workspace')!);
   if (v === 'settings') renderSettings();
   if (v === 'palestine') renderPalestine($('#view-palestine')!);
-  if (v === 'owner-command') renderOwnerCommand($('#view-owner-command')!);
   if (v === 'projects') renderProjects();
   if (v === 'library') { renderLibrary(); void syncLibraryFromServer(); }
   if (v === 'memory') void renderMemory($('#view-memory')!);
