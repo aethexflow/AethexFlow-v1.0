@@ -270,7 +270,7 @@ async function websiteHealth(input){
   const html=(await r.text()).slice(0,1000000),h=r.headers;
   const tests=[
     ['HTTPS',u.protocol==='https:','Uses HTTPS.','Use HTTPS for transport security.'],
-    ['Title',/<title[^>]*>[^<]{3,}</title>/i.test(html),'A page title is present.','Add a descriptive <title>.'],
+    ['Title',/<title[^>]*>[^<]{3,}<\/title>/i.test(html),'A page title is present.','Add a descriptive <title>.'],
     ['Description',/<meta[^>]+name=["']description["'][^>]+content=["'][^"']{20,}["']/i.test(html)||/<meta[^>]+content=["'][^"']{20,}["'][^>]+name=["']description["']/i.test(html),'Meta description found.','Add a useful meta description.'],
     ['H1',/<h1\b/i.test(html),'H1 found.','Add one clear primary heading.'],
     ['Main',/<main\b/i.test(html),'Main landmark found.','Add a semantic <main> landmark.'],
